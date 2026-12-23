@@ -1,0 +1,34 @@
+npm notice run qa-flake-healing-demo@1.0.0 npx
+npm notice run 'playwright' test tests/flaky-before.spec.ts --reporter=line
+
+Running 1 test using 1 worker
+
+[1/1] [chromium] › tests/flaky-before.spec.ts:8:1 › applying SAVE20 promo discounts total to $32.00 (flaky before healing)
+  1) [chromium] › tests/flaky-before.spec.ts:8:1 › applying SAVE20 promo discounts total to $32.00 (flaky before healing) 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "$32.00"
+    Received: "$40.00"
+
+      13 |   await page.waitForTimeout(100);
+      14 |   const renderedTotal = await page.locator('[data-testid="final-total"]').textContent();
+    > 15 |   expect(renderedTotal).toBe('$32.00');
+         |                         ^
+      16 | });
+      17 |
+        at /workspace/...
+
+    Error Context: test-results/flaky-before-applying-SAVE-553b2-32-00-flaky-before-healing--chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/flaky-before-applying-SAVE-553b2-32-00-flaky-before-healing--chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/flaky-before-applying-SAVE-553b2-32-00-flaky-before-healing--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/flaky-before.spec.ts:8:1 › applying SAVE20 promo discounts total to $32.00 (flaky before healing) 

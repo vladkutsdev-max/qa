@@ -1,14 +1,19 @@
 # Skill Evaluations (`evals/`)
 
-Validating YAML frontmatter proves a skill *parses*, not that an agent *triggers* or *performs better* with it. This directory tests both:
+Validating YAML frontmatter proves a skill *parses*, not that an agent *triggers* or catches real defects. This suite tests both deterministically on every PR:
 
-1. **Modular Trigger Routing (`evals/triggers/<skill-name>.json`):**
-   - Each skill keeps its own trigger eval file so contributors never collide on a single shared JSON file.
-   - Scores prompt-to-frontmatter (`name` + `description`) alignment so weak or overlapping skill descriptions fail CI early.
-2. **Deterministic Quality Fixtures (`quality_evals/`):**
-   - Seeded buggy artifacts (e.g., `buggy_pr_sample.diff`) paired with expected detection rubrics (`pr_review_rubric.json`) verifying our deterministic QA analyzers catch auth/billing risks, missing tests, and anti-patterns.
-3. **Optional Live LLM A/B Benchmarks:**
-   - Run the prompts in `evals/triggers/` and `quality_evals/` through your preferred agent CLI with skill **OFF** vs **ON** to measure defect detection lift before merging major skill rewrites.
+## Latest Observed Results (`tools/eval-skills`)
+
+| Suite | Coverage | Result |
+| :--- | :--- | :--- |
+| **Trigger Routing (`evals/triggers/`)** | 7 skills × 2 prompts (14 cases) | **14 / 14 passed (100%)** |
+| **Quality Diff Fixtures (`evals/quality_evals/`)** | Billing refund (`buggy_pr_sample.diff`), Checkout race (`checkout_race_sample.diff`), Auth/IDOR + OpenAPI (`auth_idor_api_sample.diff`), Hardcoded Stripe key + untracked skip (`secret_leak_skip_sample.diff`) | **4 / 4 fixtures passed (100%)** |
+
+## Components
+
+1. **Modular Trigger Routing (`evals/triggers/<skill-name>.json`):** Scores prompt-to-frontmatter alignment across all 7 skills so overlapping or weak descriptions fail CI early.
+2. **Quality Defect Fixtures (`evals/quality_evals/*_rubric.json`):** Seeded buggy PR diffs paired with expected risk domain, anti-pattern, secret-leak, missing-test, and skill-routing rubrics.
+3. **Optional Live LLM A/B Benchmarks:** Run the prompts in `evals/triggers/` and diffs in `evals/quality_evals/` through your agent CLI with skills OFF vs. ON before major skill rewrites.
 
 ## Run Evaluations
 

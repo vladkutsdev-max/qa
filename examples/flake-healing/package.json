@@ -1,0 +1,15 @@
+{
+  "name": "qa-flake-healing-demo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test:before": "playwright test tests/flaky-before.spec.ts",
+    "test:after": "playwright test tests/healed-after.spec.ts --repeat-each=10",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.10.0",
+    "typescript": "5.7.2"
+  }
+}

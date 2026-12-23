@@ -93,6 +93,12 @@ jobs:
           npm ci
           npm run typecheck
 
+      - name: Verify Flake-Healing demo lockfile and tsc
+        working-directory: examples/flake-healing
+        run: |
+          npm ci
+          npm run typecheck
+
   verify:
     name: verify
     needs: [verify-os, lint-and-typecheck]

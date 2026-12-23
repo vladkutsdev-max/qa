@@ -32,7 +32,10 @@ def main(argv: list[str] | None = None) -> int:
         if report["missing_trigger_coverage"]:
             print(f"Missing trigger coverage for: {', '.join(report['missing_trigger_coverage'])}")
         qual = report["quality_evals"]
-        print(f"Quality Evals: passed={qual['passed']} checks={qual['checks']}")
+        print(
+            f"Quality Evals: {qual['cases_passed']}/{qual['cases_total']} fixtures passed "
+            f"(passed={qual['passed']})"
+        )
 
     return 0 if report["ok"] else 1
 

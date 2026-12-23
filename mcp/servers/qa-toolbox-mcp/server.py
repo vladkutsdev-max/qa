@@ -16,6 +16,8 @@ from qa_toolbox import (
     VALID_CATEGORIES,
     __version__,
     analyze_git_diff_risk,
+    compare_openapi_files,
+    evaluate_run_budget,
     generate_edge_cases,
     inspect_har,
     query_flake_history,
@@ -233,6 +235,46 @@ TOOLS: list[dict[str, Any]] = [
             "idempotentHint": False,
         },
     },
+    {
+        "name": "compare_openapi_contracts",
+        "description": "Compare two OpenAPI JSON specs and flag breaking endpoint, parameter, schema type, or enum changes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "base_path": {"type": "string", "description": "Baseline OpenAPI JSON file path."},
+                "pr_path": {"type": "string", "description": "Candidate PR OpenAPI JSON file path."},
+            },
+            "required": ["base_path", "pr_path"],
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+        },
+    },
+    {
+        "name": "check_ai_budget",
+        "description": "Evaluate token count, estimated USD cost, and latency against a workflow budget cap.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "model": {"type": "string", "description": "Model name (e.g., claude-sonnet-4, gemini-2.5-flash)."},
+                "input_tokens": {"type": "integer", "description": "Prompt input token count."},
+                "output_tokens": {"type": "integer", "description": "Completion output token count."},
+                "duration_ms": {"type": "number", "description": "Execution latency in milliseconds."},
+                "max_cost_usd": {"type": "number", "description": "Cost cap in USD (default: 0.15)."},
+                "max_latency_ms": {"type": "number", "description": "Latency cap in ms (default: 15000)."},
+            },
+            "required": ["model", "input_tokens", "output_tokens", "duration_ms"],
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+        },
+    },
 ]
 
 
@@ -323,6 +365,23 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             limit=int(arguments.get("limit", 25)),
         )
         return {"ingested": ingested, "history": history}
+
+    if name == "compare_openapi_contracts":
+        base_path = arguments.get("base_path")
+        pr_path = arguments.get("pr_path")
+        if not isinstance(base_path, str) or not isinstance(pr_path, str):
+            raise ValueError("'base_path' and 'pr_path' must be non-empty strings.")
+        return compare_openapi_files(base_path, pr_path)
+
+    if name == "check_ai_budget":
+        return evaluate_run_budget(
+            model=str(arguments.get("model", "claude-sonnet-4")),
+            input_tokens=int(arguments.get("input_tokens", 0)),
+            output_tokens=int(arguments.get("output_tokens", 0)),
+            duration_ms=float(arguments.get("duration_ms", 0.0)),
+            max_cost_usd=float(arguments.get("max_cost_usd", 0.15)),
+            max_latency_ms=float(arguments.get("max_latency_ms", 15000.0)),
+        )
 
     raise KeyError(f"Unknown tool: {name}")
 

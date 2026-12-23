@@ -1,0 +1,19 @@
+diff --git a/src/api/routes/authOrders.ts b/src/api/routes/authOrders.ts
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/api/routes/authOrders.ts
+@@ -0,0 +1,8 @@
++export async function getOrderById(req, res) {
++  // Missing RBAC ownership check: returns any user's order by ID
++  const order = await db.orders.findUnique({ where: { id: req.params.id } });
++  return res.status(200).json(order);
++}
+diff --git a/openapi/orders.schema.json b/openapi/orders.schema.json
+index 4444444..5555555
+--- a/openapi/orders.schema.json
++++ b/openapi/orders.schema.json
+@@ -4,2 +4,3 @@
+   "type": "object",
++  "endpoint": "/api/orders/{id}"
+ }

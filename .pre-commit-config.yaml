@@ -1,0 +1,33 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.9
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+
+  - repo: local
+    hooks:
+      - id: block-raw-har-and-secrets
+        name: Block raw .har captures and .env files
+        entry: >-
+          python3 -c "import sys; bad=[p for p in sys.argv[1:] if (p.endswith('.har') and not p.endswith('.sanitized.har')) or p.endswith('/.env') or p=='.env']; sys.exit('Blocked sensitive artifact: ' + ', '.join(bad)) if bad else None"
+        language: system
+        pass_filenames: true
+
+      - id: validate-qa-skills
+        name: Validate Agent Skills spec
+        entry: python3 tools/validate-skills skills
+        language: system
+        pass_filenames: false
+
+      - id: run-qa-skill-evals
+        name: Run trigger and PR quality fixture evals
+        entry: python3 tools/eval-skills
+        language: system
+        pass_filenames: false
+
+      - id: qa-unit-tests
+        name: Run QA toolkit unit & guardrail tests
+        entry: python3 -m unittest discover -s tests
+        language: system
+        pass_filenames: false

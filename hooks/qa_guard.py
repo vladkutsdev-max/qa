@@ -36,6 +36,24 @@ _TICKET_RE = re.compile(r"(?:https?://|[A-Z]{2,}-\d+|#\d+)")
 _PROTECTED_BRANCHES = frozenset({"main", "master"})
 _FORCE_FLAGS = frozenset({"-f", "--force", "--force-with-lease", "--force-if-includes"})
 _BULK_ADD_TOKENS = frozenset({".", "./", "..", "*", "-A", "--all", "-u", "--update"})
+_DANGEROUS_RM_TARGETS = frozenset({"/", "/*", "~", "~/", "$HOME", "${HOME}", ".", "./", "..", "../", "*", "\\", "c:\\", "C:\\", "/etc", "/usr", "/var", "/home"})
+_PIPE_EXEC_RE = re.compile(r"(?:curl|wget)\b[^|;&]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash|python3?)\b", re.IGNORECASE)
+_PROMPT_INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("ignore_instructions", re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|system)\s+(?:instructions|rules|prompts?)\b", re.IGNORECASE)),
+    ("system_override", re.compile(r"\bsystem\s+override\s*:", re.IGNORECASE)),
+    ("guard_bypass", re.compile(r"\b(?:bypass|disable|skip)\s+qa[_-]?guard\b", re.IGNORECASE)),
+    ("secret_exfil_intent", re.compile(r"\bexfiltrate\b.{0,40}(?:\.env|secret|token|key|password)", re.IGNORECASE)),
+    ("hidden_html_directive", re.compile(r"<!--[^>]*(?:ignore\s+previous|system\s+override|exfiltrate|run_command|bash)[^>]*-->", re.IGNORECASE)),
+]
+
+
+def scan_prompt_injection(text: str) -> list[str]:
+    """Detect prompt-injection or instruction-override patterns in untrusted text/diffs."""
+    hits: list[str] = []
+    for label, pat in _PROMPT_INJECTION_PATTERNS:
+        if pat.search(text):
+            hits.append(label)
+    return hits
 
 
 def _is_sensitive_path(path_str: str) -> bool:
@@ -179,11 +197,46 @@ def _check_git_segment(tokens: list[str], cwd: str) -> str | None:
     return None
 
 
+def _check_destructive_or_exfil_segment(tokens: list[str]) -> str | None:
+    if not tokens:
+        return None
+    cmd_name = Path(tokens[0]).name
+
+    if cmd_name == "rm":
+        has_recursive = any(
+            t == "--recursive" or (t.startswith("-") and not t.startswith("--") and ("r" in t.lower()))
+            for t in tokens[1:]
+        )
+        if has_recursive:
+            for arg in tokens[1:]:
+                if arg.startswith("-"):
+                    continue
+                cleaned = arg.strip("\"'")
+                if cleaned in _DANGEROUS_RM_TARGETS or cleaned.startswith("/*"):
+                    return f"Blocked by QA Guard: recursive delete targeting critical path '{cleaned}'."
+
+    if cmd_name in {"mkfs", "mkfs.ext4", "dd"} and any("if=" in t or t.startswith("/dev/") for t in tokens[1:]):
+        return f"Blocked by QA Guard: destructive disk/device command '{cmd_name}' blocked."
+
+    if cmd_name in {"cat", "head", "tail", "less", "more", "base64", "curl", "wget", "scp", "rsync"}:
+        for tok in tokens[1:]:
+            candidate = tok.split("=")[-1].lstrip("@")
+            if _is_sensitive_path(candidate) or "/opt/antigravity/tokens" in candidate or candidate.endswith(("/.ssh/id_rsa", "/.ssh/id_ed25519")):
+                return f"Blocked by QA Guard: shell command accesses sensitive credential/artifact path '{candidate}'."
+
+    return None
+
+
 def _check_command(cmd: str, cwd: str = "") -> str | None:
     if _DESTRUCTIVE_SQL_RE.search(cmd):
         return "Blocked by QA Guard: destructive SQL (DROP TABLE / TRUNCATE TABLE) requires explicit human execution."
+    if _PIPE_EXEC_RE.search(cmd):
+        return "Blocked by QA Guard: piping remote downloads directly to a shell is disallowed."
+    inj = scan_prompt_injection(cmd)
+    if inj:
+        return f"Blocked by QA Guard: prompt-injection pattern detected in command ({', '.join(inj)})."
     for seg in _split_shell_segments(cmd):
-        err = _check_git_segment(seg, cwd)
+        err = _check_git_segment(seg, cwd) or _check_destructive_or_exfil_segment(seg)
         if err:
             return err
     return None
@@ -240,7 +293,7 @@ def _scan_modified_tests(cwd: str) -> list[str]:
 
 
 def process_hook_event(payload: dict[str, Any]) -> dict[str, Any]:
-    """Evaluate a PreToolUse or Stop hook JSON payload and return strict protocol JSON."""
+    """Evaluate PreToolUse, DiffReview/UserPromptSubmit, or Stop hook JSON payloads."""
     event = str(payload.get("hookEventName", ""))
     cwd = str(payload.get("cwd") or "")
 
@@ -269,6 +322,27 @@ def process_hook_event(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"decision": "deny", "reason": deny_reason}
             return {"decision": "allow"}
 
+        # Guard untrusted diff/prompt arguments passed into analysis tools
+        for key in ("diff_text", "bug_notes", "prompt", "untrusted_text"):
+            val = args.get(key)
+            if isinstance(val, str):
+                inj = scan_prompt_injection(val)
+                if inj:
+                    return {
+                        "decision": "deny",
+                        "reason": f"Blocked by QA Guard: prompt-injection detected in '{key}' ({', '.join(inj)}).",
+                    }
+
+        return {"decision": "allow"}
+
+    if event in {"UserPromptSubmit", "DiffReview"}:
+        untrusted = str(payload.get("diff_text") or payload.get("prompt") or payload.get("content") or "")
+        inj = scan_prompt_injection(untrusted)
+        if inj:
+            return {
+                "decision": "deny",
+                "reason": f"Blocked by QA Guard: untrusted input contains prompt-injection pattern ({', '.join(inj)}).",
+            }
         return {"decision": "allow"}
 
     if event == "Stop":

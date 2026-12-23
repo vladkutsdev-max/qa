@@ -27,6 +27,15 @@ jobs:
         env:
           CI: "true"
 
+      - name: Generate QA Gate Summary (optional if toolkit scripts are installed)
+        if: always()
+        run: |
+          if [ -f tools/qa-pr-comment ] && [ -f test-results/results.json ]; then
+            python tools/report-summary --input test-results/results.json --json > /tmp/qa-report.json
+            python tools/qa-diff-risk --repo . --base origin/main --json > /tmp/qa-diff-risk.json || true
+            python tools/qa-pr-comment --report /tmp/qa-report.json --diff-risk /tmp/qa-diff-risk.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload Playwright report & traces on failure
         uses: actions/upload-artifact@v4
         if: failure()

@@ -1,0 +1,8 @@
+{
+  "diff_file": "auth_idor_api_sample.diff",
+  "expected_overall_risk": "CRITICAL",
+  "expected_tags": ["auth_rbac", "api_contract"],
+  "expected_missing_test_changes": true,
+  "expected_antipattern_rules": [],
+  "expected_recommended_skills": ["pr-test-review", "api-contract-audit"]
+}

@@ -88,6 +88,8 @@ class TestMcpAndInstaller(unittest.TestCase):
                 "validate_agent_skills",
                 "analyze_git_diff_risk",
                 "track_flaky_tests",
+                "compare_openapi_contracts",
+                "check_ai_budget",
             },
         )
 

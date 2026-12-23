@@ -118,28 +118,53 @@ def run_skill_evals(qa_root: str | Path) -> dict[str, Any]:
         )
 
     quality_dir = evals_dir / "quality_evals"
-    rubric = json.loads((quality_dir / "pr_review_rubric.json").read_text(encoding="utf-8"))
-    diff_text = (quality_dir / rubric["diff_file"]).read_text(encoding="utf-8")
-    diff_analysis = analyze_git_diff_risk(diff_text=diff_text)
+    rubric_paths = sorted(quality_dir.glob("*_rubric.json"))
+    quality_cases: list[dict[str, Any]] = []
 
-    actual_tags = {tag for area in diff_analysis["high_risk_areas"] for tag in area["tags"]}
-    actual_rules = {ap["rule"] for ap in diff_analysis["test_antipatterns"]}
+    for rpath in rubric_paths:
+        rubric = json.loads(rpath.read_text(encoding="utf-8"))
+        diff_text = (quality_dir / rubric["diff_file"]).read_text(encoding="utf-8")
+        diff_analysis = analyze_git_diff_risk(diff_text=diff_text)
 
-    quality_checks = {
-        "overall_risk_match": diff_analysis["overall_risk"] == rubric["expected_overall_risk"],
-        "tags_match": set(rubric["expected_tags"]).issubset(actual_tags),
-        "antipatterns_match": set(rubric["expected_antipattern_rules"]).issubset(actual_rules),
-        "recommended_skills_match": set(rubric["expected_recommended_skills"]).issubset(
-            set(diff_analysis["recommended_skills"])
-        ),
-    }
+        actual_tags = {tag for area in diff_analysis["high_risk_areas"] for tag in area["tags"]}
+        actual_rules = {ap["rule"] for ap in diff_analysis["test_antipatterns"]}
+
+        checks: dict[str, bool] = {
+            "overall_risk_match": diff_analysis["overall_risk"] == rubric["expected_overall_risk"],
+            "tags_match": set(rubric.get("expected_tags", [])).issubset(actual_tags),
+            "antipatterns_match": set(rubric.get("expected_antipattern_rules", [])).issubset(actual_rules),
+            "recommended_skills_match": set(rubric.get("expected_recommended_skills", [])).issubset(
+                set(diff_analysis["recommended_skills"])
+            ),
+        }
+        if "expected_missing_test_changes" in rubric:
+            checks["missing_test_match"] = (
+                diff_analysis["missing_test_changes"] == bool(rubric["expected_missing_test_changes"])
+            )
+        if "expected_secret_alerts_min" in rubric:
+            checks["secret_alert_match"] = (
+                len(diff_analysis["secret_alerts"]) >= int(rubric["expected_secret_alerts_min"])
+            )
+
+        quality_cases.append(
+            {
+                "rubric": rpath.name,
+                "diff_file": rubric["diff_file"],
+                "passed": all(checks.values()),
+                "checks": checks,
+            }
+        )
 
     triggers_passed = sum(1 for r in trigger_results if r["passed"])
+    quality_passed_count = sum(1 for q in quality_cases if q["passed"])
+    all_quality_ok = bool(quality_cases) and quality_passed_count == len(quality_cases)
     all_ok = (
         not missing_coverage
         and triggers_passed == len(trigger_results)
-        and all(quality_checks.values())
+        and all_quality_ok
     )
+
+    first_checks = quality_cases[0]["checks"] if quality_cases else {}
 
     return {
         "ok": all_ok,
@@ -151,7 +176,10 @@ def run_skill_evals(qa_root: str | Path) -> dict[str, Any]:
             "results": trigger_results,
         },
         "quality_evals": {
-            "passed": all(quality_checks.values()),
-            "checks": quality_checks,
+            "passed": all_quality_ok,
+            "cases_passed": quality_passed_count,
+            "cases_total": len(quality_cases),
+            "checks": first_checks,
+            "cases": quality_cases,
         },
     }

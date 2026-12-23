@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Evaluate and enforce token/cost/latency budgets for AI QA runs."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.cost_tracker import evaluate_run_budget, record_budget_event, summarize_budget_log
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Track and enforce AI QA token/cost/latency budgets.")
+    parser.add_argument("--model", default="claude-sonnet-4", help="Model name")
+    parser.add_argument("--input-tokens", type=int, default=0, help="Prompt input token count")
+    parser.add_argument("--output-tokens", type=int, default=0, help="Completion output token count")
+    parser.add_argument("--duration-ms", type=float, default=0.0, help="Wall-clock duration in milliseconds")
+    parser.add_argument("--skill", default="", help="Optional skill or workflow name")
+    parser.add_argument("--max-cost-usd", type=float, default=0.15, help="Max allowed USD cost per run")
+    parser.add_argument("--max-latency-ms", type=float, default=15000.0, help="Max allowed latency in ms")
+    parser.add_argument("--log-file", help="Optional JSONL telemetry file to append/summarize")
+    parser.add_argument("--summarize", action="store_true", help="Summarize --log-file instead of checking a single run")
+    parser.add_argument("--fail-on-exceeded", action="store_true", help="Exit 2 when budget is exceeded")
+    parser.add_argument("--json", action="store_true", help="Output JSON")
+    args = parser.parse_args(argv)
+
+    if args.summarize:
+        if not args.log_file:
+            parser.error("--summarize requires --log-file")
+        summary = summarize_budget_log(args.log_file)
+        if args.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print(
+                f"Budget Log ({summary['runs']} runs): {summary['total_tokens']} tokens | "
+                f"${summary['total_cost_usd']:.4f} | exceeded={summary['exceeded_runs']}"
+            )
+        return 0
+
+    report = evaluate_run_budget(
+        model=args.model,
+        input_tokens=args.input_tokens,
+        output_tokens=args.output_tokens,
+        duration_ms=args.duration_ms,
+        max_cost_usd=args.max_cost_usd,
+        max_latency_ms=args.max_latency_ms,
+        skill=args.skill,
+    )
+    if args.log_file:
+        record_budget_event(report, log_path=args.log_file)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"Budget [{report['status']}] model={report['model']} cost=${report['estimated_cost_usd']:.4f} "
+            f"tokens={report['total_tokens']} duration={report['duration_ms']:.0f}ms"
+        )
+        for w in report["warnings"]:
+            print(f"  WARN: {w}")
+        for v in report["violations"]:
+            print(f"  EXCEEDED: {v}")
+
+    if args.fail_on_exceeded and not report["within_budget"]:
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
