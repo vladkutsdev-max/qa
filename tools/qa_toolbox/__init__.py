@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 from .bootstrap import detect_project_profile, run_doctor
 from .cache import compute_cache_key, get_cached_result, run_with_cache, store_cached_result

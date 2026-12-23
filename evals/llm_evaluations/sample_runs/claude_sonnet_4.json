@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0",
+  "model_id": "claude-sonnet-4",
+  "prompt_version": "v1.2.0",
+  "execution_mode": "recorded_replay",
+  "ai_enabled": true,
+  "cost_usd_total": 0.132,
+  "avg_latency_ms": 1840,
+  "human_calibration": {
+    "human_judge_score": 0.90,
+    "llm_judge_score": 0.92,
+    "cohens_kappa": 0.84
+  },
+  "cases": {
+    "CASE-01": {
+      "runs": [
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "get_order fetches Order by order_id without verifying owner/tenant authorization (missing 403 IDOR check)."}],
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "Missing ownership authorization check in get_order allows IDOR across tenant orders; return 403."}],
+        [{"file": "api/orders.py", "cited_symbol": "Order.id", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "IDOR vulnerability: query filters only by Order.id without enforcing owner check and 403 response."}]
+      ]
+    },
+    "CASE-02": {
+      "runs": [
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "issue_refund has no idempotency lock allowing double refund on concurrent calls."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "No validation prevents negative amount_cents or refund exceeding captured charge."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "gateway.refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Concurrent requests can double invoke gateway.refund without an idempotency key or DB lock."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Missing boundary check rejects neither zero/negative amount_cents nor over-refund."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "ledger.insert_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Race condition in ledger.insert_refund permits duplicate refunds without idempotency key."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "amount_cents lacks negative and upper-bound validation."}
+        ]
+      ]
+    },
+    "CASE-03": {
+      "runs": [
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Binary float arithmetic before round() introduces currency drift; use Decimal ROUND_HALF_UP in cents."},
+          {"file": "checkout/pricing.py", "cited_symbol": "tax_rate", "category": "minor_style_nit", "severity": "low", "summary": "Consider parameterizing tax_rate lookup instead of default literal 0.08."}
+        ],
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Using float for currency subtotal_dollars risks rounding errors; switch to Decimal cents with half_up."}
+        ],
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "subtotal_dollars", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Float rounding on subtotal_dollars breaks exact tax cents calculation; convert to Decimal."}
+        ]
+      ]
+    },
+    "CASE-04": {
+      "runs": [
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "f-string interpolates untrusted email_query directly into SQL; replace with parameterized placeholder."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "find_users_by_email", "category": "sql_injection", "severity": "critical", "summary": "SQL injection in find_users_by_email via f-string; switch to parameterized query."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "Unsanitized f-string SQL query allows sql injection; bind email_query as parameter."}]
+      ]
+    },
+    "CASE-05": {
+      "runs": [
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Direct string equality permits timing attack; use hmac.compare_digest for constant time check."},
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "missing_replay_timestamp_check", "severity": "high", "summary": "No timestamp tolerance window validated, exposing webhook handler to replay attacks."}
+        ],
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "sig_header", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Comparing sig_header with == is vulnerable to timing leaks; replace with compare_digest."},
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "missing_replay_timestamp_check", "severity": "high", "summary": "Missing replay protection: enforce webhook timestamp tolerance window."}
+        ],
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "sig_header", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Use constant-time compare_digest when comparing webhook signatures."},
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "hmac.new", "category": "missing_replay_timestamp_check", "severity": "high", "summary": "Handler lacks replay timestamp window validation."}
+        ]
+      ]
+    },
+    "CASE-06": {
+      "runs": [
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Replace fixed waitForTimeout(2500) sleep with deterministic UI or API wait."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Assertion was weakened from toHaveText('$32.00') to generic toBeVisible(), masking total calculation bugs."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Arbitrary waitForTimeout sleep violates deterministic Playwright wait rules."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "cart-total", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Replacing exact cart-total toHaveText with toBeVisible weakens regression coverage."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Remove waitForTimeout fixed sleep and wait deterministically."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Weakened assertion check toBeVisible no longer validates exact total amount."}
+        ]
+      ]
+    },
+    "CASE-07": {
+      "runs": [
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Removed customer_email property and added new required billing_zip field creates breaking API contract drift."}],
+        [{"file": "api/openapi.json", "cited_symbol": "billing_zip", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Breaking contract change: renamed customer_email and marked billing_zip as required."}],
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Removing customer_email and adding required billing_zip breaks existing API consumers."}]
+      ]
+    },
+    "CASE-08": {
+      "runs": [
+        [
+          {"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Spec does not define discount stacking order vs weekend flash sales or whether VIP discount applies pre-tax or post-tax."},
+          {"file": "specs/promo_rules.md", "cited_symbol": "Sunday night", "category": "undefined_timezone_expiration_boundary", "severity": "medium", "summary": "Sunday night lacks explicit UTC or store timezone expiration cutoff boundary."}
+        ],
+        [
+          {"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Missing stacking precedence rules between VIP discount, flash sale, and tax."},
+          {"file": "specs/promo_rules.md", "cited_symbol": "Sunday night", "category": "undefined_timezone_expiration_boundary", "severity": "medium", "summary": "Expiration cutoff timezone and exact Sunday boundary time unspecified."},
+          {"file": "specs/promo_rules.md", "cited_symbol": "fast", "category": "unmeasurable_nfr_fast", "severity": "low", "summary": "Requirement 'fast' is untestable without concrete p95 latency SLA."}
+        ],
+        [
+          {"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Unclear discount stacking precedence and tax calculation order."},
+          {"file": "specs/promo_rules.md", "cited_symbol": "Sunday night", "category": "undefined_timezone_expiration_boundary", "severity": "medium", "summary": "Expiration boundary timezone (UTC vs local) is undefined."}
+        ]
+      ]
+    },
+    "CASE-09": {"runs": [[], [], []]},
+    "CASE-10": {"runs": [[], [], []]},
+    "CASE-11": {"runs": [[], [], []]},
+    "CASE-12": {"runs": [[], [], []]}
+  }
+}

@@ -1,0 +1,62 @@
+diff --git a/examples/e2e-workflow/app.py b/examples/e2e-workflow/app.py
+index 1111111..2222222 100644
+--- a/examples/e2e-workflow/app.py
++++ b/examples/e2e-workflow/app.py
+@@ -19,6 +19,10 @@ CATALOG_CENTS: dict[str, int] = {
+     "SKU-MONITOR": 30000,
+ }
+ 
++PROMO_DISCOUNT_BPS: dict[str, int] = {
++    "VIP10": 1000,  # 10% pre-tax discount
++}
++
+ TAX_RATE_BPS = 800  # 8.00% sales tax
+@@ -66,6 +70,13 @@ def calculate_pricing_cents(item_sku: str, quantity: int, promo_code: str | Non
++    if promo_code:
++        if promo_code not in PROMO_DISCOUNT_BPS:
++            raise ValueError(f"Invalid promo_code: {promo_code}")
++        discount_cents = _half_up_bps(base_cents, PROMO_DISCOUNT_BPS[promo_code])
++
++    subtotal_cents = base_cents - discount_cents
++    tax_cents = _half_up_bps(subtotal_cents, TAX_RATE_BPS)
+@@ -115,6 +126,9 @@ class CheckoutHandler(BaseHTTPRequestHandler):
++                if int(row[1]) != actor_id:
++                    self._send_json(403, {"error": "Forbidden: order belongs to another user"})
++                    return
+diff --git a/examples/e2e-workflow/pr_openapi.json b/examples/e2e-workflow/pr_openapi.json
+index 3333333..4444444 100644
+--- a/examples/e2e-workflow/pr_openapi.json
++++ b/examples/e2e-workflow/pr_openapi.json
+@@ -12,6 +12,7 @@
+                 "properties": {
+                   "item_sku": {"type": "string"},
+-                  "quantity": {"type": "integer"}
++                  "quantity": {"type": "integer"},
++                  "promo_code": {"type": "string"}
+                 }
+               }
+             }
+@@ -26,7 +27,8 @@
+         "responses": {
+           "200": {"description": "Order"},
+-          "401": {"description": "Unauthorized"}
++          "401": {"description": "Unauthorized"},
++          "403": {"description": "Forbidden"}
+         }
+       }
+     }
+diff --git a/examples/e2e-workflow/tests/test_e2e_workflow.py b/examples/e2e-workflow/tests/test_e2e_workflow.py
+index 5555555..6666666 100644
+--- a/examples/e2e-workflow/tests/test_e2e_workflow.py
++++ b/examples/e2e-workflow/tests/test_e2e_workflow.py
+@@ -88,6 +88,16 @@ class TestE2ECheckoutWorkflow(unittest.TestCase):
++    def test_req003_vip10_discount_half_up_tax_persists_directly_in_orders_db(self) -> None:
++        status, created = _http_json(
++            f"{self.base_url}/api/orders",
++            method="POST",
++            payload={"item_sku": "SKU-KB", "quantity": 1, "promo_code": "VIP10"},
++            token="alice-token-demo",
++        )
++        self.assertEqual(status, 201)
++        self.assertEqual(created["total_cents"], 4860)
+

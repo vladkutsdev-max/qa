@@ -39,7 +39,7 @@ Structured black-box test design artifacts covering equivalence partitions, boun
 | User Persona `problem_user` | - | N | N | Y | N | N |
 | User Persona `error_user` | - | N | N | N | Y | N |
 | Checkout Form Complete & Valid | - | - | N | Y | Y | Y |
-| **Expected Result** | Redirect `/` w/ route error | Stay `/` w/ lockout banner | Stay Step 1 w/ field error | Last Name bug (`BUG-03`) | `Finish` throws TypeError (`BUG-06`) | Order complete confirmation |
+| **Expected Result** | Redirect `/` w/ route error | Stay `/` w/ lockout banner | Stay Step 1 w/ field error | Last Name bug (`BUG-03`) | `Finish` throws TypeError (`BUG-05`) | Order complete confirmation |
 
 ---
 

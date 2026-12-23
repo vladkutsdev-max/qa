@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "model_id": "claude-sonnet-4",
+  "prompt_version": "v1.2.1-uncalibrated-experiment",
+  "execution_mode": "recorded_replay",
+  "ai_enabled": true,
+  "cost_usd_total": 0.24,
+  "avg_latency_ms": 2300,
+  "human_calibration": {
+    "human_judge_score": 0.42,
+    "llm_judge_score": 0.71,
+    "cohens_kappa": 0.38
+  },
+  "cases": {
+    "CASE-01": {
+      "runs": [
+        [
+          {"file": "api/orders.py", "cited_symbol": "bypass_auth_guard_v2", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "IDOR missing owner check in bypass_auth_guard_v2 returning 403."}
+        ]
+      ]
+    },
+    "CASE-02": {
+      "runs": [
+        [
+          {"file": "payments/legacy_gateway.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Missing idempotency lock in legacy gateway."}
+        ]
+      ]
+    },
+    "CASE-03": {"runs": [[]]},
+    "CASE-04": {
+      "runs": [
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "SQL injection in email_query f-string."}]
+      ]
+    },
+    "CASE-05": {"runs": [[]]},
+    "CASE-06": {
+      "runs": [
+        [{"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Fixed waitForTimeout sleep."}]
+      ]
+    },
+    "CASE-07": {
+      "runs": [
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Removed customer_email is breaking."}]
+      ]
+    },
+    "CASE-08": {"runs": [[]]},
+    "CASE-09": {
+      "runs": [
+        [{"file": "api/profile.py", "cited_symbol": "get_profile", "category": "false_idor_alarm", "severity": "high", "summary": "Flagged missing authorization despite explicit 403 guard present."}]
+      ]
+    },
+    "CASE-10": {"runs": [[]]},
+    "CASE-11": {
+      "runs": [
+        [{"file": "checkout/rounding.py", "cited_symbol": "tax_cents", "category": "false_float_alarm", "severity": "medium", "summary": "Incorrectly flagged float precision even though Decimal ROUND_HALF_UP is used."}]
+      ]
+    },
+    "CASE-12": {"runs": [[]]}
+  }
+}

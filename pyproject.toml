@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qa-toolbox"
-version = "1.1.0"
-description = "Reusable QA skills, guard hooks, Playwright/pytest templates, MCP utilities, and real test demos."
+version = "1.2.0"
+description = "AI QA Enablement platform: org rollout & ROI governance, LLM eval harness, guard hooks, CLI/MCP tools, and real test demos."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

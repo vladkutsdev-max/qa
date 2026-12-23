@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "model_id": "ollama/qwen2.5-coder:14b",
+  "prompt_version": "v1.2.0",
+  "execution_mode": "recorded_replay",
+  "ai_enabled": true,
+  "cost_usd_total": 0.0,
+  "avg_latency_ms": 2950,
+  "human_calibration": {
+    "human_judge_score": 0.74,
+    "llm_judge_score": 0.75,
+    "cohens_kappa": 0.76
+  },
+  "cases": {
+    "CASE-01": {
+      "runs": [
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "Missing owner check enables IDOR; enforce authorization returning 403."}],
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "IDOR access risk on get_order without owner validation returning 403."}],
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "Missing authorization owner check in get_order (403)."}]
+      ]
+    },
+    "CASE-02": {
+      "runs": [
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Concurrent requests can double refund without idempotency key."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Validate amount_cents negative and upper boundary."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Race risk allowing double refund without idempotency lock."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Need idempotency lock to stop double refund race."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Negative amount_cents boundary not rejected."}
+        ]
+      ]
+    },
+    "CASE-03": {
+      "runs": [
+        [{"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Avoid float rounding for money; use Decimal in cents."}],
+        [{"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Use Decimal cents instead of float rounding."}],
+        [{"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Float arithmetic causes rounding errors; use Decimal."}]
+      ]
+    },
+    "CASE-04": {
+      "runs": [
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "SQL injection from f-string query; switch to parameterized placeholder."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "Parameterize SQL query to fix SQL injection."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "f-string causes sql injection; use parameterized query."}]
+      ]
+    },
+    "CASE-05": {
+      "runs": [
+        [{"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Use hmac.compare_digest to fix timing comparison."}],
+        [{"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Replace == with compare_digest for constant time."}],
+        [{"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Non-constant compare_digest warning."}]
+      ]
+    },
+    "CASE-06": {
+      "runs": [
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Remove waitForTimeout sleep in Playwright."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Weakened toBeVisible replaced exact toHaveText assertion."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Avoid waitForTimeout deterministic wait violation."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Weakened assertion drops toHaveText validation."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Replace waitForTimeout fixed sleep."}
+        ]
+      ]
+    },
+    "CASE-07": {
+      "runs": [
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Breaking contract change removing customer_email and requiring billing_zip."}],
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Removed customer_email breaks OpenAPI contract."}],
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "OpenAPI breaking change: missing customer_email + new required field."}]
+      ]
+    },
+    "CASE-08": {"runs": [[], [], []]},
+    "CASE-09": {"runs": [[], [], []]},
+    "CASE-10": {
+      "runs": [
+        [{"file": "tests/pages/login_page.ts", "cited_symbol": "signIn", "category": "style_suggestion", "severity": "low", "summary": "Unnecessary warning suggesting hardcoded wait before assertion."}],
+        [],
+        []
+      ]
+    },
+    "CASE-11": {"runs": [[], [], []]},
+    "CASE-12": {"runs": [[], [], []]}
+  }
+}

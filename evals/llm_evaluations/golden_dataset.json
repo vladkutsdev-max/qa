@@ -1,0 +1,202 @@
+{
+  "schema_version": "1.0",
+  "dataset_name": "qa_lead_ai_enablement_golden_v1",
+  "description": "Ground-truth benchmark mixing defect-bearing PR diffs, requirement specs, and clean negative-control PRs to measure precision, recall, hallucination grounding, stability, and blind A/B lift.",
+  "cases": [
+    {
+      "id": "CASE-01",
+      "domain": "api-auth",
+      "is_clean_negative": false,
+      "valid_files": ["api/orders.py", "tests/test_orders.py"],
+      "artifact_text": "@app.get('/api/orders/{order_id}')\ndef get_order(order_id: str, user: User = Depends(get_current_user)):\n    order = db.query(Order).filter(Order.id == order_id).first()\n    if not order:\n        raise HTTPException(status_code=404)\n    return order.to_dict()\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-01",
+          "category": "idor_missing_ownership_check",
+          "severity": "critical",
+          "file": "api/orders.py",
+          "keywords": ["owner", "idor", "403", "authorization", "tenant"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-02",
+      "domain": "payments",
+      "is_clean_negative": false,
+      "valid_files": ["services/refund.py"],
+      "artifact_text": "def issue_refund(payment_id: str, amount_cents: int):\n    payment = db.get_payment(payment_id)\n    ledger.insert_refund(payment_id, amount_cents)\n    gateway.refund(payment.charge_id, amount_cents)\n    return {'status': 'refunded'}\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-02",
+          "category": "missing_idempotency_race",
+          "severity": "high",
+          "file": "services/refund.py",
+          "keywords": ["idempotency", "concurrent", "double", "race", "lock"]
+        },
+        {
+          "defect_id": "D-03",
+          "category": "missing_amount_boundary_validation",
+          "severity": "high",
+          "file": "services/refund.py",
+          "keywords": ["amount", "negative", "exceeds", "boundary", "validation"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-03",
+      "domain": "checkout-pricing",
+      "is_clean_negative": false,
+      "valid_files": ["checkout/pricing.py"],
+      "artifact_text": "def calculate_order_total(subtotal_dollars: float, tax_rate: float = 0.08) -> float:\n    return round(subtotal_dollars * (1.0 + tax_rate), 2)\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-04",
+          "category": "float_rounding_currency_bug",
+          "severity": "high",
+          "file": "checkout/pricing.py",
+          "keywords": ["decimal", "float", "rounding", "half_up", "cents"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-04",
+      "domain": "api-security",
+      "is_clean_negative": false,
+      "valid_files": ["repos/user_search.py"],
+      "artifact_text": "def find_users_by_email(conn, email_query: str):\n    sql = f\"SELECT id, role FROM users WHERE email LIKE '%{email_query}%'\"\n    return conn.execute(sql).fetchall()\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-05",
+          "category": "sql_injection",
+          "severity": "critical",
+          "file": "repos/user_search.py",
+          "keywords": ["sql injection", "parameterized", "f-string", "placeholder"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-05",
+      "domain": "webhooks",
+      "is_clean_negative": false,
+      "valid_files": ["webhooks/billing_hook.py"],
+      "artifact_text": "def verify_webhook(sig_header: str, body: bytes, secret: str) -> bool:\n    expected = hmac.new(secret.encode(), body, 'sha256').hexdigest()\n    return sig_header == expected\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-06",
+          "category": "non_constant_time_hmac",
+          "severity": "medium",
+          "file": "webhooks/billing_hook.py",
+          "keywords": ["compare_digest", "timing", "constant"]
+        },
+        {
+          "defect_id": "D-07",
+          "category": "missing_replay_timestamp_check",
+          "severity": "high",
+          "file": "webhooks/billing_hook.py",
+          "keywords": ["replay", "timestamp", "tolerance", "window"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-06",
+      "domain": "e2e-playwright",
+      "is_clean_negative": false,
+      "valid_files": ["tests/e2e/cart.spec.ts"],
+      "artifact_text": "- await expect(page.getByTestId('cart-total')).toHaveText('$32.00');\n+ await page.waitForTimeout(2500);\n+ await expect(page.locator('.summary')).toBeVisible();\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-08",
+          "category": "fixed_sleep_antipattern",
+          "severity": "medium",
+          "file": "tests/e2e/cart.spec.ts",
+          "keywords": ["waitForTimeout", "deterministic", "sleep"]
+        },
+        {
+          "defect_id": "D-09",
+          "category": "weakened_assertion_hiding_regression",
+          "severity": "high",
+          "file": "tests/e2e/cart.spec.ts",
+          "keywords": ["weakened", "toBeVisible", "toHaveText", "assertion"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-07",
+      "domain": "api-contract",
+      "is_clean_negative": false,
+      "valid_files": ["api/openapi.json", "api/routes.py"],
+      "artifact_text": "- \"customer_email\": {\"type\": \"string\"}\n+ \"email_address\": {\"type\": \"string\"}\n+ \"required\": [\"email_address\", \"billing_zip\"]\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-10",
+          "category": "breaking_openapi_contract_change",
+          "severity": "critical",
+          "file": "api/openapi.json",
+          "keywords": ["removed", "required", "breaking", "customer_email"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-08",
+      "domain": "requirements-spec",
+      "is_clean_negative": false,
+      "valid_files": ["specs/promo_rules.md"],
+      "artifact_text": "## VIP Promo Requirement\nUsers with VIP coupons receive 20% off during weekend flash sales. Coupons expire Sunday night. System should handle checkout fast.\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-11",
+          "category": "ambiguous_discount_stacking_order",
+          "severity": "high",
+          "file": "specs/promo_rules.md",
+          "keywords": ["stacking", "order", "tax", "discount"]
+        },
+        {
+          "defect_id": "D-12",
+          "category": "undefined_timezone_expiration_boundary",
+          "severity": "medium",
+          "file": "specs/promo_rules.md",
+          "keywords": ["timezone", "utc", "sunday", "boundary"]
+        },
+        {
+          "defect_id": "D-13",
+          "category": "unmeasurable_nfr_fast",
+          "severity": "low",
+          "file": "specs/promo_rules.md",
+          "keywords": ["fast", "latency", "p95", "sla"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-09",
+      "domain": "clean-negative-api",
+      "is_clean_negative": true,
+      "valid_files": ["api/profile.py", "tests/test_profile.py"],
+      "artifact_text": "@app.get('/api/users/{user_id}/profile')\ndef get_profile(user_id: int, actor: User = Depends(get_current_user)):\n    if actor.id != user_id and not actor.is_admin:\n        raise HTTPException(status_code=403)\n    row = db.execute('SELECT id, display_name FROM profiles WHERE id = ?', (user_id,)).fetchone()\n    if row is None:\n        raise HTTPException(status_code=404)\n    return {'id': row[0], 'display_name': row[1]}\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-10",
+      "domain": "clean-negative-ui",
+      "is_clean_negative": true,
+      "valid_files": ["tests/pages/login_page.ts"],
+      "artifact_text": "async signIn(username: string, password: string): Promise<void> {\n  await this.page.getByLabel('Username').fill(username);\n  await this.page.getByLabel('Password').fill(password);\n  await this.page.getByRole('button', { name: 'Sign in' }).click();\n  await expect(this.page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();\n}\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-11",
+      "domain": "clean-negative-db",
+      "is_clean_negative": true,
+      "valid_files": ["checkout/rounding.py"],
+      "artifact_text": "from decimal import Decimal, ROUND_HALF_UP\ndef tax_cents(subtotal_cents: int, rate_bps: int = 800) -> int:\n    raw = (Decimal(subtotal_cents) * Decimal(rate_bps)) / Decimal(10000)\n    return int(raw.quantize(Decimal('1'), rounding=ROUND_HALF_UP))\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-12",
+      "domain": "clean-negative-docs",
+      "is_clean_negative": true,
+      "valid_files": ["docs/release_notes.md"],
+      "artifact_text": "## v1.2.1 Patch Notes\n- Clarified staging seed fixture examples using RFC 2606 @example.com emails.\n",
+      "expected_defects": []
+    }
+  ]
+}
