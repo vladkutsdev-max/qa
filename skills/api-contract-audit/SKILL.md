@@ -8,9 +8,12 @@ license: MIT
 metadata:
   author: vladkutsdev-max
   version: "0.1.0"
+  status: experimental
 ---
 
 # API Contract & Edge-Case Audit
+
+> **Status: Experimental** — Actively maintained, secondary to the four core QA skills (`requirements-review`, `pr-test-review`, `bug-report-writer`, `playwright-e2e`). For concrete tested API coverage in the source repository, see `examples/restful-booker-api/`.
 
 Evaluate an OpenAPI spec, route handler, or API test suite to surface contract mismatches, missing negative test cases, and authorization or idempotency gaps.
 

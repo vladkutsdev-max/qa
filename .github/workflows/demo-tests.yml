@@ -1,0 +1,121 @@
+name: Demo Suites & Pages Report
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: demo-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  restful-booker-api:
+    name: Restful-Booker API + SQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run API contract and SQL persistence checks
+        run: |
+          python -m pip install --no-cache-dir "pytest==8.3.5"
+          pytest -v --junitxml=examples/restful-booker-api/junit.xml examples/restful-booker-api/tests
+
+      - name: Publish API summary to Job Summary
+        if: always()
+        run: |
+          python tools/report-summary --input examples/restful-booker-api/junit.xml --markdown >> "$GITHUB_STEP_SUMMARY"
+
+  saucedemo-playwright:
+    name: SauceDemo Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies & Chromium
+        working-directory: examples/saucedemo-playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: TypeScript check & run SauceDemo Playwright suite
+        working-directory: examples/saucedemo-playwright
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Summarize Playwright report into Job Summary
+        if: always()
+        run: |
+          if [ -f examples/saucedemo-playwright/test-results/results.json ]; then
+            python tools/report-summary --input examples/saucedemo-playwright/test-results/results.json --markdown >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Playwright HTML Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saucedemo-playwright-report
+          path: examples/saucedemo-playwright/playwright-report/
+          retention-days: 14
+
+      - name: Stage HTML report for GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && always()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: examples/saucedemo-playwright/playwright-report/
+
+  flake-healing:
+    name: Flake-Healing 10/10 Proof
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies & Chromium
+        working-directory: examples/flake-healing
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Verify healed spec passes 10/10 consecutive runs
+        working-directory: examples/flake-healing
+        run: |
+          npm run typecheck
+          npm run test:after
+
+  deploy-pages:
+    name: Publish Playwright Report to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [saucedemo-playwright]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

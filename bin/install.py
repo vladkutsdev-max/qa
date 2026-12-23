@@ -16,7 +16,7 @@ from typing import Any
 QA_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(QA_ROOT / "tools"))
 
-from qa_toolbox.bootstrap import detect_project_profile, run_doctor  # noqa: E402
+from qa_toolbox.bootstrap import detect_project_profile, run_doctor
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 

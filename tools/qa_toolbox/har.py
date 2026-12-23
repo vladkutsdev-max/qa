@@ -131,7 +131,7 @@ def sanitize_har(
     cleaned = copy.deepcopy(har_data)
     entries = cleaned.get("log", {}).get("entries", [])
     if not isinstance(entries, list):
-        raise ValueError("Invalid HAR structure: 'log.entries' must be a list.")
+        raise TypeError("Invalid HAR structure: 'log.entries' must be a list.")
 
     for entry in entries:
         if not isinstance(entry, dict):
@@ -239,7 +239,7 @@ def inspect_har(har_data: dict[str, Any], slow_ms: float = 1000.0) -> dict[str, 
 
     entries = har_data.get("log", {}).get("entries", [])
     if not isinstance(entries, list):
-        raise ValueError("Invalid HAR structure: 'log.entries' must be a list.")
+        raise TypeError("Invalid HAR structure: 'log.entries' must be a list.")
 
     has_https_page = False
     for entry in entries:

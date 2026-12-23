@@ -1,0 +1,7 @@
+{
+  "diff_file": "checkout_race_sample.diff",
+  "expected_overall_risk": "CRITICAL",
+  "expected_tags": ["payments_billing"],
+  "expected_antipattern_rules": ["fixed_sleep", "brittle_xpath"],
+  "expected_recommended_skills": ["pr-test-review", "playwright-e2e"]
+}

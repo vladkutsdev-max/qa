@@ -13,6 +13,8 @@ A zero-dependency Python 3 stdio **Model Context Protocol (MCP)** server exposin
 | `validate_agent_skills` | Lint `SKILL.md` directories against the Agent Skills specification | Yes |
 | `analyze_git_diff_risk` | Map a git diff to QA risk domains (auth, billing, migrations), flag missing tests & anti-patterns | Yes |
 | `track_flaky_tests` | Persist JUnit/Playwright runs in SQLite and classify `NEW_REGRESSION` vs `CHRONIC_FLAKE` | Updates `.qa-history.db` |
+| `compare_openapi_contracts` | Diff two OpenAPI JSON specs for breaking endpoint, param, schema type, or enum changes | Yes |
+| `check_ai_budget` | Enforce token, estimated USD cost, and latency caps on AI QA workflows | Yes |
 
 ## Registration Example
 

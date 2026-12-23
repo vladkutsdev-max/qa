@@ -117,9 +117,8 @@ def validate_skill_dir(skill_dir: Path) -> list[str]:
         errors.append(f"{skill_dir.name}: 'description' exceeds 1024 chars ({len(desc)})")
 
     compat = fm.get("compatibility")
-    if compat is not None:
-        if not isinstance(compat, str) or not (1 <= len(compat) <= 500):
-            errors.append(f"{skill_dir.name}: 'compatibility' must be 1-500 chars when set")
+    if compat is not None and (not isinstance(compat, str) or not (1 <= len(compat) <= 500)):
+        errors.append(f"{skill_dir.name}: 'compatibility' must be 1-500 chars when set")
 
     # Verify relative markdown links resolve inside the skill folder
     for match in _LINK_RE.finditer(body):

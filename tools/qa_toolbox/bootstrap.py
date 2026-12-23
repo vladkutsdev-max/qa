@@ -137,7 +137,7 @@ def _check_mcp_handshake(server_script: Path) -> tuple[bool, str]:
             return False, f"Expected 2 JSON-RPC responses, got {len(lines)}"
         tools = lines[1].get("result", {}).get("tools", [])
         return True, f"Handshake OK ({len(tools)} tools exposed)"
-    except Exception as exc:  # noqa: BLE001
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError) as exc:
         return False, f"Handshake failed: {exc}"
 
 
@@ -198,6 +198,7 @@ def run_doctor(qa_root: str | Path, target_dir: str | Path = ".") -> dict[str, A
     if (target_path / ".git").exists() and shutil.which("git"):
         ls_files = subprocess.run(
             ["git", "-C", str(target_path), "ls-files"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=10,

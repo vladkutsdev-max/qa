@@ -8,9 +8,12 @@ license: MIT
 metadata:
   author: vladkutsdev-max
   version: "0.1.0"
+  status: experimental
 ---
 
 # Repository QA Onboarding
+
+> **Status: Experimental** — Actively maintained, secondary to the four core QA skills (`requirements-review`, `pr-test-review`, `bug-report-writer`, `playwright-e2e`).
 
 Quickly map an unfamiliar codebase into an actionable QA profile so both humans and AI agents know exact test commands, auth setup, and highest-risk flows from Day 1.
 

@@ -1,0 +1,33 @@
+--- tests/flaky-before.spec.ts	2026-12-23 17:31:41.403486072 +0000
++++ tests/healed-after.spec.ts	2026-12-23 17:31:41.467491691 +0000
+@@ -1,16 +1,20 @@
+ import { expect, test } from '@playwright/test';
+ 
+ /**
+- * BEFORE HEALING (Anti-patterns preserved for case-study comparison only):
+- * 1. Uses fragile positional selector '.btn:nth-of-type(1)' (hits Reset Basket instead of Apply Promo).
+- * 2. Uses one-shot textContent() read after fixed 100ms sleep, racing the 250ms /api/quote response.
++ * AFTER HEALING (Per agents/playwright-healer-rules.md):
++ * 1. Accessible locators: getByLabel('Promo Code') and getByRole('button', { name: 'Apply Promo' }).
++ * 2. Synchronizes on the POST /api/quote 200 network response and web-first toHaveText() retry assertion.
++ * 3. Preserves strict core assertion expect(...).toHaveText('$32.00') without weakening checks.
+  */
+-test('applying SAVE20 promo discounts total to $32.00 (flaky before healing)', async ({ page }) => {
++test('applying SAVE20 promo discounts total to $32.00 (healed & verified 10/10)', async ({ page }) => {
+   await page.goto('/');
+-  await page.locator('#promo-input').fill('SAVE20');
+-  await page.locator('.btn:nth-of-type(1)').click();
+-  // Intentionally broken fixed sleep demonstrating race condition before healing:
+-  await page.waitForTimeout(100);
+-  const renderedTotal = await page.locator('[data-testid="final-total"]').textContent();
+-  expect(renderedTotal).toBe('$32.00');
++  await page.getByLabel('Promo Code').fill('SAVE20');
++
++  const quotePromise = page.waitForResponse(
++    (resp) => resp.url().includes('/api/quote') && resp.request().method() === 'POST' && resp.status() === 200
++  );
++  await page.getByRole('button', { name: 'Apply Promo' }).click();
++  await quotePromise;
++
++  await expect(page.getByTestId('final-total')).toHaveText('$32.00');
+ });
