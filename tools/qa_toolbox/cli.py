@@ -87,12 +87,16 @@ def validate_skills_main(argv: list[str] | None = None) -> int:
 
 
 def eval_skills_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run trigger and PR quality evaluations.")
+    parser = argparse.ArgumentParser(description="Run deterministic keyword routing and static heuristic checks.")
     parser.add_argument("--qa-root", default=".")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     report = run_skill_evals(args.qa_root)
-    print(json.dumps(report, indent=2) if args.json else f"Trigger {report['trigger_evals']['passed']}/{report['trigger_evals']['total']} | Quality {report['quality_evals']['cases_passed']}/{report['quality_evals']['cases_total']}")
+    print(
+        json.dumps(report, indent=2)
+        if args.json
+        else f"Routing Rules {report['trigger_evals']['passed']}/{report['trigger_evals']['total']} | Static Heuristic Fixtures {report['quality_evals']['cases_passed']}/{report['quality_evals']['cases_total']}"
+    )
     return 0 if report["ok"] else 1
 
 

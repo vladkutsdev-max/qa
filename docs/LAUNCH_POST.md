@@ -16,7 +16,7 @@ So instead of building another prompt pack, I treated AI QA like platform engine
 
 1. **Deterministic Python CLI + MCP first, LLM reasoning second:** File parsing (`har-sanitizer`), OpenAPI breaking-change detection (`qa-contract-diff`), diff risk scoring + SHA-256 caching (`qa-diff-risk --use-cache`), report clustering (`report-summary`), and token/latency caps (`qa-budget`) run locally with zero LLM calls and strict JSON Schemas (`schemas/`).
 2. **Hard lifecycle guardrails (`hooks/qa_guard.py`):** Blocks force-pushes to `main`/`master` regardless of flag order, prevents `git add .` when `.env` or raw `.har` files exist, stops destructive shell wipes/exfiltration, catches embedded prompt injections, and rejects `waitForTimeout` / `.only()` / unlinked `test.skip` before code finishes—verified by adversarial unit tests (`tests/test_qa_guard.py`).
-3. **Proof against live targets, not just checklists:** The repo runs 17 Playwright UI + accessibility tests on SauceDemo (with published GitHub Pages HTML reports and 5 screenshot bug reports), 10 Restful-Booker API + SQL integrity checks, a before/after flake-healing proof passing `--repeat-each=10`, and a `4/4` mutation-testing check proving assertions actually kill injected bugs.
+3. **Proof against live targets & real systems:** The repo runs `18` Playwright UI + accessibility tests on SauceDemo (with published GitHub Pages HTML reports, `5` screenshot bug reports `BUG-01`–`BUG-05`, and `4` automated `test.fail()` reproducers), `10` Restful-Booker API + shadow-ledger SQL checks, a multi-class before/after flake-healing suite passing `30/30` (`--repeat-each=10` across 3 flake classes), an end-to-end PR checkout workflow with **real `orders.db` persistence**, and a `4/4` mutation-testing check proving assertions actually kill injected bugs.
 
 Repo & live HTML report: https://github.com/vladkutsdev-max/qa
 
@@ -24,10 +24,38 @@ Repo & live HTML report: https://github.com/vladkutsdev-max/qa
 
 ## Option B: 2-Minute Interview Explanation
 
-> *"After 10 years of manual and automated QA across web portals, APIs, and SQL backends, I noticed teams adopting AI coding agents kept hitting the same four failure modes: raw HAR/env leaks, brittle `waitForTimeout` tests, silent assertion weakening, and zero visibility into API contract drift. I built [`vladkutsdev-max/qa`](https://github.com/vladkutsdev-max/qa) as a lightweight CLI + 9-tool MCP toolkit wrapped in safety hooks (`qa_guard.py`), and backed it with real execution proof in GitHub Actions—17 Playwright + axe-core tests against SauceDemo with a live Pages HTML report, 10 Restful-Booker API + SQL checks, `10/10` repeat-each flake healing, `4/4` mutation testing, and dogfooded diff analysis on real PRs from `encode/httpx` and `pallets/flask`."*
+> *"After 10 years of manual and automated QA across web portals, APIs, and SQL backends, I noticed teams adopting AI coding agents kept hitting five bottlenecks: raw HAR/env leaks, noisy uncalibrated PR bots, `waitForTimeout` flakes, silent assertion weakening, and zero visibility into real LLM ROI. I built [`vladkutsdev-max/qa`](https://github.com/vladkutsdev-max/qa) as a CLI + 9-tool MCP platform wrapped in a safety hook (`qa_guard.py`) and backed it with both engineering proof (`18` SauceDemo Playwright + `axe-core` tests, `30/30` 3-class flake healing, `4/4` mutation checks, end-to-end workflow with direct SQLite assertions) and organizational AI enablement proof (a 30/60/90-day rollout playbook, ROI accounting beyond raw authoring speed, and a golden-set LLM evaluation harness measuring precision, recall, hallucination rate, blind A/B lift, and prompt regressions)."*
 
 ## CV Bullet Examples (Every Number Verifiable in Repo/CI)
 
-- Built a cross-platform Playwright TypeScript E2E & WCAG accessibility suite (`17` automated checks, Page Objects, and `test.fail()` defect reproducers) with CI HTML reports published automatically to GitHub Pages.
-- Engineered deterministic Python QA CLI & 9-tool stdio MCP server (`har-sanitizer`, OpenAPI breaking-change `contract_diff`, SHA-256 cached `diff_risk`, SQLite flake quarantine tracker, and token/latency budget guard) tested across `30+` unit, schema, and adversarial security tests.
-- Added mutation verification (`4/4` injected bugs killed) and API/SQL verification (`10` checks against Restful-Booker + SQLite) plus dogfooding validation on open-source PRs (`encode/httpx`, `pallets/flask`).
+- Built a cross-platform Playwright TypeScript E2E & WCAG accessibility suite (`18` automated checks, Page Objects, and `4` `test.fail()` defect reproducers covering `5` documented bugs) with CI HTML reports published automatically to GitHub Pages.
+- Engineered deterministic Python QA CLI & 9-tool stdio MCP server (`har-sanitizer`, OpenAPI breaking-change `contract_diff`, SHA-256 cached `diff_risk`, SQLite flake quarantine tracker, and token/latency budget guard) verified across `50+` unit, schema, adversarial security, and workflow tests.
+- Designed an organizational AI QA Enablement framework (30/60/90-day 30–100 engineer rollout, RACI, ROI model factoring review overhead and escaped defects) paired with a golden-dataset LLM evaluation harness (`Precision`, `Recall`, `FPR`, `Hallucination Rate`, `Blind A/B`, and regression gates).
+
+---
+
+## QA Lead — AI Enablement Interview Guide (7 Core Questions)
+
+1. **How do you roll out AI in QA for 50 engineers in 90 days?** ([`AI_ENABLEMENT_STRATEGY.md`](./AI_ENABLEMENT_STRATEGY.md))
+   - **Days 1–30:** Audit Week-0 bottlenecks (PR cycle time, escaped defects, flake burden), deploy `qa_guard.py` + `har-sanitizer`, build a 10+ case org golden dataset (`qa-llm-eval`), run AI PR risk scoping in *advisory/shadow mode* in 1 squad until Precision/Recall ≥ 0.80.
+   - **Days 31–60:** Expand to 3–4 squads with collapsible cached PR comments (`qa-cache` + `qa-pr-comment`), deliver 2-hour hands-on workshops, hold weekly FP calibration Office Hours. Exit gate: ≥60% adoption and ≤15% FPR.
+   - **Days 61–90:** Standardize across all 50 engineers, gate `skills/` edits on prompt regression checks, audit net ROI vs. Day-0 baseline.
+
+2. **How do you prove AI generates *quality* tests, not just *more* tests?** ([`TEAM_TRAINING_AND_GOVERNANCE.md`](./TEAM_TRAINING_AND_GOVERNANCE.md))
+   - Reject test count as a KPI; enforce negative/boundary/auth coverage (`401`/`403`/`404`) linked to `REQ-*` IDs, and require **red-phase / mutation proof** (`qa-mutation-check` or failing defect reproducer) demonstrating assertions fail on broken code.
+
+3. **How do you prevent AI from silently weakening tests?** ([`SECURITY.md`](../SECURITY.md))
+   - Technical hooks (`qa_guard.py` blocks unlinked `test.skip`, `.only()`, `waitForTimeout`) + process gate (`AGENTS.md` Rule #6 requires human approval on any healer diff) + `--repeat-each=10` verification preserving original strict assertions ([`examples/flake-healing/`](../examples/flake-healing/)).
+
+4. **How do you measure AI QA ROI (beyond "writes tests 40% faster")?** ([`AI_METRICS.md`](./AI_METRICS.md))
+   - Full net-value formula: $\Delta V_{\text{escaped}} + \Delta V_{\text{eng\_time}} - C_{\text{review}} - C_{\text{fp\_triage}} - C_{\text{llm}} - C_{\text{maint}}$. Track avoided P1/P2 production incidents, PR wait time, human review minutes/PR (`<= 8 min`), false positive investigation tax (`FPR <= 15%`), `55–80%` healthy edit-and-keep acceptance (flagging `>95%` as blind rubber-stamping), and per-PR LLM cost caps (`<= $0.15/PR` with `qa-cache`).
+
+5. **How do you architect a multi-agent QA workflow?** ([`examples/e2e-workflow/`](../examples/e2e-workflow/))
+   - Keep parsing/gating **deterministic** (`qa-diff-risk`, `qa-contract-diff`, SQL/API runners, `qa-budget`), restrict LLMs to scoped reasoning (requirement ambiguity -> risk scoping -> test drafting -> consolidated risk summary), track structured handoffs via `traceability.json`, and end with an explicit human Go/No-Go sign-off gate.
+
+6. **What do you do when the team distrusts AI and refuses adoption?** ([`AI_ENABLEMENT_STRATEGY.md`](./AI_ENABLEMENT_STRATEGY.md#5-change-management--managing-team-resistance))
+   - Address real root causes rather than forcing usage: run advisory-only until `FPR <= 15%`, cap PR noise via concise diff-filtered summaries, keep QAs in charge of golden datasets and domain invariants rather than prompt-janitoring, and celebrate catching AI hallucinations during weekly Office Hours.
+
+7. **Which QA processes must NEVER be delegated autonomously to AI?**
+   - Production release Go/No-Go sign-off, production hotfix approval, deleting/skipping failing assertions without a ticket, assessing customer/compliance risk tolerance, and analyzing unsanitized production PII/HAR logs.
+

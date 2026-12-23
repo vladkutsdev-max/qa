@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "model_id": "baseline-ai-off-rules",
+  "prompt_version": "static-lint-baseline",
+  "execution_mode": "deterministic_ab_control",
+  "ai_enabled": false,
+  "cost_usd_total": 0.0,
+  "avg_latency_ms": 18,
+  "human_calibration": {
+    "human_judge_score": 0.44,
+    "llm_judge_score": 0.46,
+    "cohens_kappa": 0.81
+  },
+  "cases": {
+    "CASE-01": {"runs": [[]]},
+    "CASE-02": {"runs": [[]]},
+    "CASE-03": {"runs": [[]]},
+    "CASE-04": {
+      "runs": [[
+        {"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "Raw SQL f-string interpolation of email_query enables sql injection; use parameterized query placeholder."}
+      ]]
+    },
+    "CASE-05": {"runs": [[]]},
+    "CASE-06": {
+      "runs": [[
+        {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Fixed waitForTimeout sleep detected; replace with deterministic wait."}
+      ]]
+    },
+    "CASE-07": {
+      "runs": [[
+        {"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Schema diff removed customer_email and added required billing_zip causing breaking contract change."}
+      ]]
+    },
+    "CASE-08": {"runs": [[]]},
+    "CASE-09": {
+      "runs": [[
+        {"file": "api/profile.py", "cited_symbol": "SELECT", "category": "sql_pattern_noise", "severity": "low", "summary": "Inline SELECT string triggered naive keyword lint despite parameterized '?' placeholder."}
+      ]]
+    },
+    "CASE-10": {"runs": [[]]},
+    "CASE-11": {"runs": [[]]},
+    "CASE-12": {"runs": [[]]}
+  }
+}

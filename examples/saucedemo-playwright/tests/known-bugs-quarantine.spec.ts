@@ -20,6 +20,25 @@ test.describe('Quarantined Known Defects (Bug Reproducers)', () => {
     expect(imageSources.every((src) => !src.includes('sl-404'))).toBe(true);
   });
 
+  test('[BUG-02] problem_user can remove Backpack and add Bolt T-Shirt from inventory page @known-bug', async ({
+    page,
+    loginPage,
+    inventoryPage,
+  }) => {
+    test.fail(true, 'Tracked in examples/saucedemo-playwright/BUG_REPORTS.md#bug-02');
+
+    await loginPage.goto();
+    await loginPage.login('problem_user', DEMO_PASSWORD);
+    await inventoryPage.expectLoaded();
+
+    await inventoryPage.addItem('sauce-labs-backpack');
+    await inventoryPage.removeItem('sauce-labs-backpack');
+    await expect(page.getByTestId('add-to-cart-sauce-labs-backpack')).toBeVisible();
+
+    await inventoryPage.addItem('sauce-labs-bolt-t-shirt');
+    await expect(page.getByTestId('remove-sauce-labs-bolt-t-shirt')).toBeVisible();
+  });
+
   test('[BUG-03] problem_user preserves First Name input when Last Name is entered during checkout @known-bug', async ({
     loginPage,
     inventoryPage,
@@ -41,14 +60,14 @@ test.describe('Quarantined Known Defects (Bug Reproducers)', () => {
     await expect(checkoutPage.lastNameInput).toHaveValue('Smith');
   });
 
-  test('[BUG-06] error_user completes order when clicking Finish without throwing TypeError @known-bug', async ({
+  test('[BUG-05] error_user completes order when clicking Finish without throwing TypeError @known-bug', async ({
     page,
     loginPage,
     inventoryPage,
     cartPage,
     checkoutPage,
   }) => {
-    test.fail(true, 'Tracked in examples/saucedemo-playwright/BUG_REPORTS.md#bug-06');
+    test.fail(true, 'Tracked in examples/saucedemo-playwright/BUG_REPORTS.md#bug-05');
 
     const uncaughtErrors: string[] = [];
     page.on('pageerror', (err) => uncaughtErrors.push(err.message));

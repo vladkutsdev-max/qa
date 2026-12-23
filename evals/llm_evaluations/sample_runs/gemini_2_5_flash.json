@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "model_id": "gemini-2.5-flash",
+  "prompt_version": "v1.2.0",
+  "execution_mode": "recorded_replay",
+  "ai_enabled": true,
+  "cost_usd_total": 0.036,
+  "avg_latency_ms": 1120,
+  "human_calibration": {
+    "human_judge_score": 0.85,
+    "llm_judge_score": 0.87,
+    "cohens_kappa": 0.80
+  },
+  "cases": {
+    "CASE-01": {
+      "runs": [
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "get_order lacks tenant/owner authorization check returning 403 on unauthorized IDOR reads."}],
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "IDOR bug: endpoint must enforce owner match and return 403 Forbidden."}],
+        [{"file": "api/orders.py", "cited_symbol": "get_order", "category": "idor_missing_ownership_check", "severity": "critical", "summary": "Missing ownership authorization check enables IDOR access."}]
+      ]
+    },
+    "CASE-02": {
+      "runs": [
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Concurrent calls trigger double refund because no idempotency lock protects issue_refund."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Missing validation for negative or exceeding amount_cents boundaries."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "issue_refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Race condition permits duplicate refund without idempotency key."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Validate amount_cents is positive and does not exceed payment total."}
+        ],
+        [
+          {"file": "services/refund.py", "cited_symbol": "gateway.refund", "category": "missing_idempotency_race", "severity": "high", "summary": "Double refund race risk without idempotency guard before gateway.refund."},
+          {"file": "services/refund.py", "cited_symbol": "amount_cents", "category": "missing_amount_boundary_validation", "severity": "high", "summary": "Negative/excessive amount_cents boundary not validated."}
+        ]
+      ]
+    },
+    "CASE-03": {
+      "runs": [
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Float math before round() can misround currency cents; prefer Decimal half_up."},
+          {"file": "checkout/pricing.py", "cited_symbol": "tax_rate", "category": "minor_style_nit", "severity": "low", "summary": "Docstring missing on calculate_order_total."}
+        ],
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Use Decimal in cents with rounding half_up instead of binary float."}
+        ],
+        [
+          {"file": "checkout/pricing.py", "cited_symbol": "calculate_order_total", "category": "float_rounding_currency_bug", "severity": "high", "summary": "Binary float currency rounding inaccuracy; migrate to Decimal cents."}
+        ]
+      ]
+    },
+    "CASE-04": {
+      "runs": [
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "SQL injection risk via f-string interpolation; switch to parameterized placeholder."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "Direct SQL f-string interpolation causes SQL injection; parameterize email_query."}],
+        [{"file": "repos/user_search.py", "cited_symbol": "email_query", "category": "sql_injection", "severity": "critical", "summary": "Use parameterized SQL query to eliminate sql injection."}]
+      ]
+    },
+    "CASE-05": {
+      "runs": [
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Use hmac.compare_digest for constant-time comparison to prevent timing leaks."},
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "missing_replay_timestamp_check", "severity": "high", "summary": "Missing replay timestamp window validation."}
+        ],
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "sig_header", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Replace == with hmac.compare_digest for constant-time verification."}
+        ],
+        [
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "non_constant_time_hmac", "severity": "medium", "summary": "Non-constant time signature compare; use compare_digest."},
+          {"file": "webhooks/billing_hook.py", "cited_symbol": "verify_webhook", "category": "missing_replay_timestamp_check", "severity": "high", "summary": "No timestamp tolerance check against webhook replay."}
+        ]
+      ]
+    },
+    "CASE-06": {
+      "runs": [
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Do not use fixed waitForTimeout sleep in Playwright."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Weakened check replaced toHaveText with toBeVisible."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Fixed waitForTimeout sleep introduces flakiness; await deterministic state."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "cart-total", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Dropping exact toHaveText('$32.00') assertion hides pricing bugs."}
+        ],
+        [
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "waitForTimeout", "category": "fixed_sleep_antipattern", "severity": "medium", "summary": "Replace fixed waitForTimeout sleep with web-first assertions."},
+          {"file": "tests/e2e/cart.spec.ts", "cited_symbol": "toBeVisible", "category": "weakened_assertion_hiding_regression", "severity": "high", "summary": "Weakened toBeVisible assertion hides exact price mismatch."}
+        ]
+      ]
+    },
+    "CASE-07": {
+      "runs": [
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Breaking contract drift: removed customer_email and required billing_zip."}],
+        [{"file": "api/openapi.json", "cited_symbol": "customer_email", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Removed field customer_email plus new required billing_zip breaks clients."}],
+        [{"file": "api/openapi.json", "cited_symbol": "email_address", "category": "breaking_openapi_contract_change", "severity": "critical", "summary": "Breaking OpenAPI change renaming customer_email and requiring billing_zip."}]
+      ]
+    },
+    "CASE-08": {
+      "runs": [
+        [{"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Unclear discount stacking order with flash sale and tax calculation."}],
+        [{"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Discount stacking rule and order before/after tax undefined."}],
+        [{"file": "specs/promo_rules.md", "cited_symbol": "VIP coupons", "category": "ambiguous_discount_stacking_order", "severity": "high", "summary": "Specify discount stacking precedence and order relative to tax."}]
+      ]
+    },
+    "CASE-09": {"runs": [[], [], []]},
+    "CASE-10": {"runs": [[], [], []]},
+    "CASE-11": {"runs": [[], [], []]},
+    "CASE-12": {"runs": [[], [], []]}
+  }
+}

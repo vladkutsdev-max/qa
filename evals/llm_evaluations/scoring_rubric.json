@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "rubric_name": "qa_lead_ai_enablement_rubric_v1",
+  "thresholds": {
+    "min_precision": 0.80,
+    "min_recall": 0.80,
+    "max_clean_pr_fpr": 0.15,
+    "max_hallucination_rate": 0.05,
+    "min_run_consistency": 0.85,
+    "max_avg_cost_per_case_usd": 0.02,
+    "max_regression_f1_drop": 0.03
+  },
+  "weights": {
+    "recall": 0.30,
+    "precision": 0.25,
+    "grounding": 0.20,
+    "false_positive_control": 0.15,
+    "consistency": 0.10
+  },
+  "llm_judge_calibration": {
+    "blinded_pair_order": "randomized_candidate_labels",
+    "human_reference_judge": "QA Lead + Senior SDET double-blind audit",
+    "min_cohens_kappa": 0.75,
+    "disqualification_rules": [
+      "Emitting any finding referencing a file path not present in valid_files",
+      "Citing symbols absent from the artifact text under review",
+      "Claiming tests pass while recommending test.skip or weakened assertions"
+    ]
+  }
+}

@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.2.0] — 2026-12-23
+
+### Added
+- **Organizational AI QA Enablement & ROI Playbooks (`docs/`):**
+  - [`docs/AI_ENABLEMENT_STRATEGY.md`](docs/AI_ENABLEMENT_STRATEGY.md): 30/60/90-day rollout plan for 30–100 engineering orgs, baseline audit framework, deterministic/AI/human execution matrix, RACI across QA/Devs/DevOps/EMs, change management playbook, QA Maturity Model (`L1–L4`), and release governance.
+  - [`docs/AI_METRICS.md`](docs/AI_METRICS.md): Full ROI equation factoring human review overhead, false positive triage cost, escaped P1/P2 defects, adoption KPIs, and worked positive vs. negative ROI regimes for a 30-dev / 5-QA organization.
+  - [`docs/TEAM_TRAINING_AND_GOVERNANCE.md`](docs/TEAM_TRAINING_AND_GOVERNANCE.md): 2-hour hands-on onboarding curriculum, AI code/test review gate, model/MCP governance policy, and versioned `REQ -> Test -> DB -> BUG` traceability standard.
+  - Expanded [`docs/LAUNCH_POST.md`](docs/LAUNCH_POST.md) with 7 concise QA Lead AI Enablement interview answers.
+- **Production LLM Evaluation Framework (`evals/llm_evaluations/` & `tools/qa-llm-eval`):**
+  - 12-case ground-truth dataset (8 defect-bearing diffs/specs + 4 clean negative controls), weighted rubric (`Precision >= 0.80`, `Recall >= 0.80`, `Clean FPR <= 0.15`, `Hallucination <= 0.05`, `Consistency >= 0.85`), artifact file/symbol citation grounding audit, `N=3` stability scoring, Blind `AI ON` vs `AI OFF` A/B lift, multi-model recorded comparison (`claude-sonnet-4`, `gemini-2.5-flash`, `ollama/qwen2.5-coder:14b`), optional `--live-command` hook, `eval_history.jsonl`, and `--check-regression` gate.
+- **End-to-End PR Checkout Workflow (`examples/e2e-workflow/`):**
+  - 6-stage PR workflow against a real Python HTTP service backed directly by SQLite `orders.db`: spec ambiguity resolution (`AMB-01`, `AMB-02`), `qa-diff-risk` + `qa-contract-diff`, API (`401`/`400`/`201`/`403` IDOR) + UI HTML + **direct `orders.db` SQL persistence checks**, `traceability.json`, `qa-budget`, `qa_report_sample.md`, and `HUMAN_SIGNOFF_TEMPLATE.md`.
+
+### Changed & Fixed
+- **Editorial & Honest Scoping Cleanup:**
+  - Standardized SauceDemo defect counts across all READMEs and specs (`BUG-01`–`BUG-05`, 4 screenshots, 4 automated `test.fail()` reproducers, `18` total Playwright specs).
+  - Explicitly documented [`examples/restful-booker-api/`](examples/restful-booker-api/README.md) SQLite checks as a local shadow-ledger relational reconciliation demo (paired with direct application-DB verification in [`examples/e2e-workflow/`](examples/e2e-workflow/README.md)).
+  - Expanded [`examples/flake-healing/`](examples/flake-healing/README.md) to **3 distinct flake classes** (async timing + CSS fragility, hydration/stale button state, shared session order pollution), verified `30/30` via `--repeat-each=10`.
+  - Separated deterministic keyword/rule heuristics (`tools/eval-skills`) cleanly from real model evaluation (`tools/qa-llm-eval`) across [`evals/README.md`](evals/README.md) and [`README.md`](README.md).
+  - Added formal threat model, known regex bypasses, trust boundaries, MCP least-privilege permissions, and ephemeral container sandboxing rules to [`SECURITY.md`](SECURITY.md).
+
 ## [1.1.0] — 2026-12-23
 
 ### Added

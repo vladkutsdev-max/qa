@@ -28,7 +28,7 @@
 - Clicking **Finish** fails silently in the UI (no user-facing alert banner) while emitting two uncaught runtime exceptions in console:
   1. `Cannot read properties of undefined (reading 'value')`
   2. `sl.cesetRart is not a function`
-- Browser stays stuck on `/checkout-step-two.html` with item unpurchased. Logged as **BUG-06**.
+- Browser stays stuck on `/checkout-step-two.html` with item unpurchased. Logged as **BUG-05**.
 
 ---
 

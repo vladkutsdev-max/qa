@@ -9,7 +9,7 @@ End-to-end Playwright TypeScript suite testing [`https://www.saucedemo.com`](htt
 - **[TEST_STRATEGY.md](TEST_STRATEGY.md)** — Risk matrix (P0–P2), isolation standards, defect quarantine policy, exit criteria
 - **[TEST_CASE_DESIGN.md](TEST_CASE_DESIGN.md)** — Equivalence partitioning, boundary values, tax rounding math, decision table, Mermaid state diagram
 - **[EXPLORATORY_REPORT.md](EXPLORATORY_REPORT.md)** — 45-minute Session-Based Test Management (SBTM) charter notes
-- **[BUG_REPORTS.md](BUG_REPORTS.md)** — 4 reproduced SauceDemo bugs with live screenshots in [`screenshots/`](screenshots)
+- **[BUG_REPORTS.md](BUG_REPORTS.md)** — 5 reproduced SauceDemo defects (`BUG-01`–`BUG-05`, 4 with live screenshots in [`screenshots/`](screenshots) and 4 automated `test.fail()` reproducers in `known-bugs-quarantine.spec.ts`; 18 specs total)
 
 ## Run Locally
 

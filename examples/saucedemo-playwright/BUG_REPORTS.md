@@ -33,6 +33,7 @@ All 6 product cards point `src` to `/assets/sl-404-Cq1a9k9X.jpg` (`naturalWidth:
 - **Severity / Priority:** High / P1 (Broken Core Shopping Flow)
 - **Persona:** `problem_user`
 - **Environment:** Desktop Chrome (`1280x800`), `/inventory.html`
+- **Regression Spec:** [`tests/known-bugs-quarantine.spec.ts`](tests/known-bugs-quarantine.spec.ts)
 
 ### Steps to Reproduce
 1. Sign in as `problem_user` (`secret_sauce`).
@@ -96,8 +97,8 @@ The shopping cart icon stays right-aligned in the top navigation bar, product ca
 
 ---
 
-<a id="bug-06"></a>
-## [BUG-06] `error_user`: Clicking Finish Throws Uncaught `TypeError` and Silently Aborts Order Completion
+<a id="bug-05"></a>
+## [BUG-05] `error_user`: Clicking Finish Throws Uncaught `TypeError` and Silently Aborts Order Completion
 
 - **Severity / Priority:** Critical / P0 (Silent Checkout Failure)
 - **Persona:** `error_user`
