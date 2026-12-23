@@ -1,6 +1,6 @@
-# Engineering Team Training, Review Standards & Governance
+# Team Training, Review Standards & Governance (Reference Playbook)
 
-This guide packages the onboarding workshop, peer-review standards, model/MCP access controls, and traceability conventions needed to scale AI-assisted QA safely across engineering squads.
+> **Status: Proposed Reference Playbook.** Ready-to-adapt onboarding workshop curriculum, PR review checklist, and model/MCP governance rules pairing directly with tools in this repository.
 
 ---
 
