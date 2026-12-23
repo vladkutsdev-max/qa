@@ -88,6 +88,19 @@ class TestLlmEvalsAndWorkflow(unittest.TestCase):
         self.assertEqual(result["contract_diff"]["breaking_count"], 0)
         self.assertTrue(result["budget"]["within_budget"])
 
+    def test_seeded_scale_and_concurrency_benchmark_integrity(self) -> None:
+        perf_dir = REPO_ROOT / "examples" / "e2e-workflow" / "perf"
+        sys.path.insert(0, str(perf_dir))
+        from load_and_concurrency import run_load_and_concurrency_benchmark
+
+        summary = run_load_and_concurrency_benchmark(workers=8, write_report=False)
+        self.assertTrue(summary["slo_passed"], f"Scale/concurrency SLO failed: {summary}")
+        self.assertEqual(summary["seeded_orders_before"], 1500)
+        self.assertEqual(summary["actual_order_delta"], summary["expected_order_delta"])
+        self.assertEqual(summary["server_5xx_errors"], 0)
+        self.assertEqual(summary["idor_leaks"], 0)
+        self.assertEqual(summary["corrupted_total_rows"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

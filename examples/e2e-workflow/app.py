@@ -45,11 +45,19 @@ DEMO_HTML = """<!doctype html>
 """
 
 
+def _connect_db(db_path: str | Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(db_path), timeout=15.0)
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 10000;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
+    return conn
+
+
 def init_db(db_path: str | Path) -> None:
-    """Create schema and seed deterministic non-prod API users in orders.db."""
-    conn = sqlite3.connect(str(db_path))
+    """Create schema with WAL concurrency mode and seed deterministic non-prod API users."""
+    conn = _connect_db(db_path)
     try:
-        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -70,6 +78,8 @@ def init_db(db_path: str | Path) -> None:
                 status TEXT NOT NULL DEFAULT 'CONFIRMED',
                 created_at TEXT NOT NULL
             );
+
+            CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
             """
         )
         conn.execute(
@@ -131,7 +141,7 @@ def make_handler(db_path: Path) -> type[BaseHTTPRequestHandler]:
             if not auth.startswith("Bearer "):
                 return None
             token = auth.split(" ", 1)[1].strip()
-            conn = sqlite3.connect(str(db_path))
+            conn = _connect_db(db_path)
             try:
                 row = conn.execute("SELECT id FROM users WHERE token = ?", (token,)).fetchone()
                 return int(row[0]) if row else None
@@ -163,7 +173,7 @@ def make_handler(db_path: Path) -> type[BaseHTTPRequestHandler]:
                     self._send_json(400, {"error": "Invalid order ID"})
                     return
 
-                conn = sqlite3.connect(str(db_path))
+                conn = _connect_db(db_path)
                 try:
                     row = conn.execute(
                         "SELECT id, user_id, item_sku, quantity, subtotal_cents, tax_cents, total_cents, promo_code, status "
@@ -222,7 +232,7 @@ def make_handler(db_path: Path) -> type[BaseHTTPRequestHandler]:
                 return
 
             now = datetime.now(UTC).isoformat()
-            conn = sqlite3.connect(str(db_path))
+            conn = _connect_db(db_path)
             try:
                 cur = conn.execute(
                     "INSERT INTO orders (user_id, item_sku, quantity, subtotal_cents, tax_cents, total_cents, promo_code, status, created_at) "

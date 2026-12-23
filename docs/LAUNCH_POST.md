@@ -59,3 +59,23 @@ Repo & live HTML report: https://github.com/vladkutsdev-max/qa
 7. **Which QA processes must NEVER be delegated autonomously to AI?**
    - Production release Go/No-Go sign-off, production hotfix approval, deleting/skipping failing assertions without a ticket, assessing customer/compliance risk tolerance, and analyzing unsanitized production PII/HAR logs.
 
+---
+
+## Defending This Repository in a QA Lead Interview
+
+Two follow-up questions decide most Lead offers when reviewing a strong technical portfolio:
+
+### A. "How much of this did you design vs. AI-generate, and can you defend every choice?"
+Be transparent: **use AI heavily for syntax/scaffolding, own 100% of the constraints and trade-offs.** Examples to explain cold:
+- **Why `cli-first.mcp.json` instead of stuffing everything into MCP prompts?** Deterministic Python (`har-sanitizer`, `diff_risk`, `contract_diff`) parses/redacts at `$0.00` token cost and never hallucinates line numbers; LLMs only reason over compact pre-filtered diffs.
+- **Why `shlex` tokenization in `hooks/qa_guard.py` + explicit bypass table in [`SECURITY.md`](../SECURITY.md)?** Regex fails on `git push origin main --force` or chained `&&` commands. At the same time, regex/shell guards are *advisory* speed bumps—real containment requires read-only DB users, ephemeral containers, and human PR gates.
+- **Why distinguish Restful-Booker's SQLite shadow ledger from `orders.db` in [`examples/e2e-workflow/`](../examples/e2e-workflow/README.md)?** Public third-party APIs don't expose their database, so Restful-Booker demonstrates relational reconciliation locally, whereas `examples/e2e-workflow/` owns `orders.db` and executes direct SQL assertions plus seeded concurrent load tests (`examples/e2e-workflow/perf/`).
+- **Why is `verify-macos` `continue-on-error: true` in `.github/workflows/ci.yml`?** Public free-tier `macos-latest` runners queue 10–15+ minutes on PRs and would block the required `verify` status check ([`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md#6-why-verify-macos-is-non-blocking-in-github-actions-ci)).
+
+### B. "How to Present Commercial Team Rollout & Leadership Experience (STAR Structure)"
+A solo GitHub toolkit cannot prove past people management on its own—back your portfolio docs with one concrete commercial STAR story:
+- **Situation & Baseline:** Squad/org size (e.g., 25–40 engineers), measurable bottleneck before intervention (e.g., flaky E2E blocking PRs 3x/day, 4-hour manual release regression, escaped auth/pricing bug).
+- **Task & Process Change:** How you introduced standards without mandating blind AI usage (started with 1 squad shadow pilot, removed noisy checks when FPR spiked, paired devs & QAs on negative boundaries).
+- **Result:** Quantified before/after cycle time, escaped-defect reduction, review time impact, and one mistake you fixed along the way.
+
+

@@ -67,6 +67,9 @@ jobs:
           bash -n bin/install.sh
           ./bin/install.sh --list
 
+  # Non-blocking on public free-tier macos-latest runners because GitHub queues regularly stall
+  # 10-15+ minutes and time-out PR branch protection (`verify`). Scripts use cross-platform stdlib
+  # path/SQLite handling; teams on paid/self-hosted macOS runners should remove continue-on-error.
   verify-macos:
     name: verify (macos-latest, non-blocking)
     runs-on: macos-latest
