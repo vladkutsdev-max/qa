@@ -1,0 +1,15 @@
+{
+  "skill": "pr-test-review",
+  "cases": [
+    {
+      "id": "pr-review-diff",
+      "prompt": "Audit this pull request diff for test coverage gaps, race conditions, and flaky test anti-patterns before merge.",
+      "expected_skill": "pr-test-review"
+    },
+    {
+      "id": "pr-review-release-risk",
+      "prompt": "Check my branch PR changes for missing negative tests and migration risks.",
+      "expected_skill": "pr-test-review"
+    }
+  ]
+}

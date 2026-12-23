@@ -1,0 +1,15 @@
+{
+  "skill": "flaky-test-triage",
+  "cases": [
+    {
+      "id": "flake-triage-ci",
+      "prompt": "Diagnose why this automated test passes locally and fails intermittently in CI to stabilize the flaky test suite.",
+      "expected_skill": "flaky-test-triage"
+    },
+    {
+      "id": "flake-triage-timing",
+      "prompt": "Investigate intermittent CI flakiness caused by timing races and shared state pollution.",
+      "expected_skill": "flaky-test-triage"
+    }
+  ]
+}

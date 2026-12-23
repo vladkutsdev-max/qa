@@ -1,0 +1,16 @@
+{
+  "name": "web-qa",
+  "description": "Web frontend E2E, onboarding, PR review, and flaky test stabilization bundle",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "playwright-e2e",
+    "flaky-test-triage"
+  ],
+  "templates": ["playwright-ts", "github-actions"],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

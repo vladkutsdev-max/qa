@@ -1,0 +1,15 @@
+{
+  "skill": "playwright-e2e",
+  "cases": [
+    {
+      "id": "pw-e2e-write",
+      "prompt": "Write and refactor Playwright TypeScript end-to-end tests using accessibility-first locators, isolated fixtures, and no fixed sleeps.",
+      "expected_skill": "playwright-e2e"
+    },
+    {
+      "id": "pw-e2e-pom",
+      "prompt": "Review our Playwright UI specs and Page Objects for resilient selectors.",
+      "expected_skill": "playwright-e2e"
+    }
+  ]
+}

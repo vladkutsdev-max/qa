@@ -1,10 +1,10 @@
 {
   "mcpServers": {
     "qa-toolbox": {
-      "command": "sh",
+      "command": "python3",
       "args": [
         "-c",
-        "exec python3 \"${PLUGIN_ROOT:-.}/mcp/servers/qa-toolbox-mcp/server.py\""
+        "import os, runpy; runpy.run_path(os.path.join(os.environ.get('PLUGIN_ROOT', '.'), 'mcp', 'servers', 'qa-toolbox-mcp', 'server.py'), run_name='__main__')"
       ]
     }
   }

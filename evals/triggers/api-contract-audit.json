@@ -1,0 +1,15 @@
+{
+  "skill": "api-contract-audit",
+  "cases": [
+    {
+      "id": "api-audit-openapi",
+      "prompt": "Audit this OpenAPI swagger spec for contract drift, IDOR authorization gaps, pagination bugs, and missing 4xx validation.",
+      "expected_skill": "api-contract-audit"
+    },
+    {
+      "id": "api-audit-graphql",
+      "prompt": "Review our REST API endpoints and schema for error-handling inconsistencies.",
+      "expected_skill": "api-contract-audit"
+    }
+  ]
+}

@@ -1,12 +1,13 @@
 # Reusable QA Engineering Toolkit
 
-A modular, open-source Quality Engineering toolkit designed to drop into any software project in seconds. It combines **zero-clone Agent Skills (`SKILL.md`)**, **plugin packaging (`plugin.json`, `.claude-plugin/`)**, **deterministic guardrail hooks (`hooks.json`)**, **a 7-tool zero-dependency QA MCP server**, **auto-detect project bootstrapping (`--auto`, `--doctor`)**, **skill trigger/quality evals (`evals/`)**, **day-1 starter templates**, and **senior QA playbooks**.
+A modular, open-source Quality Engineering toolkit designed to drop into any software project in seconds across **Linux, macOS, and Windows**. It combines **zero-clone Agent Skills (`SKILL.md`)**, **plugin packaging (`plugin.json`, `.claude-plugin/`)**, **deterministic guardrail hooks (`hooks.json`)**, **domain packs (`packs/`)**, **a 7-tool zero-dependency QA MCP server**, **cross-platform auto-detect bootstrapping (`bin/install.py`)**, **modular skill evals (`evals/triggers/`)**, **day-1 starter templates**, and **senior QA playbooks**.
 
 ## Repository Structure
 
 ```text
 qa/
 ├── AGENTS.md                  # Single source of truth for QA engineering rules
+├── CONTRIBUTING.md            # Contributor guide for adding skills, packs, templates & tools
 ├── plugin.json                # Antigravity / Gemini native plugin manifest
 ├── .claude-plugin/            # Claude Code plugin manifest
 ├── hooks.json & hooks/        # Deterministic PreToolUse & Stop QA guardrails
@@ -19,30 +20,21 @@ qa/
 │   ├── api-contract-audit/    # Review OpenAPI/REST specs for validation, auth, & drift
 │   ├── playwright-e2e/        # Opinionated Playwright patterns (a11y locators, CLI-first)
 │   └── flaky-test-triage/     # Diagnose root causes of CI flakiness systematically
+├── packs/                     # Domain bundles (web-qa, api-qa, security-qa, release-qa)
 ├── agents/                    # Specialized agent personas & Playwright healer guardrails
 ├── mcp/
 │   ├── presets/               # cli-first (minimal), web-qa, and api-qa MCP presets
 │   └── servers/
 │       └── qa-toolbox-mcp/    # Zero-dependency stdio MCP server (7 QA tools)
 ├── templates/                 # Copy-ready Day-1 starters & CI workflows
-│   ├── playwright-ts/         # Playwright + TypeScript + console/pageerror fixture starter
-│   ├── api-pytest/            # Pytest + httpx + Schemathesis contract starter
-│   ├── k6-smoke/              # k6 performance smoke threshold template
-│   └── github-actions/        # PR smoke gate & nightly sharded regression workflows
-├── tools/                     # Deterministic CLI scripts (also power qa-toolbox-mcp)
-│   ├── har-sanitizer          # Redacts auth headers, cookies, JWTs, & secrets in .har files
-│   ├── report-summary         # Summarizes & clusters JUnit XML / Playwright JSON reports
-│   ├── qa-diff-risk           # Classifies git diffs by risk domain & test anti-patterns
-│   ├── qa-doctor              # Verifies Python, git, skills, hooks, MCP, & secret hygiene
-│   ├── eval-skills            # Runs deterministic skill trigger & quality-fixture evals
-│   └── validate-skills        # Validates SKILL.md files against the Agent Skills spec
-├── evals/                     # Skill trigger routing & seeded PR quality benchmarks
+├── tools/                     # Cross-platform Python CLI scripts (har-sanitizer, new-skill, etc.)
+├── evals/triggers/            # Per-skill trigger routing evals + quality benchmarks
 ├── playbooks/                 # Checklists & templates forged from real-world production bugs
-├── bin/install.sh             # Auto-detect & multi-agent installer (--auto, --doctor, --all)
+├── bin/install.py & install.sh # Cross-platform installer (--auto, --pack, --doctor, --all)
 └── tests/                     # Automated unit, hook, eval, installer, & MCP stdio tests
 ```
 
-## Fast Apply on Any Project (2026 Workflows)
+## Fast Apply on Any Project (Linux, macOS, Windows)
 
 ### Option A: Zero-Clone Skill Install (Any AI Agent)
 Install skills directly from GitHub without cloning first:
@@ -55,31 +47,21 @@ npx skills add vladkutsdev-max/qa
 gh skill install vladkutsdev-max/qa pr-test-review
 ```
 
-### Option B: Full Auto-Detect Bootstrap (Skills + Rules + Hooks + MCP + Starters)
+### Option B: Full Cross-Platform Bootstrap (Skills + Rules + Hooks + MCP + Starters)
 Clone once on your workstation and apply everything tailored to any repository in one command:
 
 ```bash
 git clone https://github.com/vladkutsdev-max/qa.git ~/qa
 
-# Auto-detect stack, install matching skills, AGENTS.md, hooks.json, cli-first/web/api MCP, & templates
-~/qa/bin/install.sh --auto --agent all --target ~/work/my-app
+# Linux / macOS / Windows PowerShell: auto-detect stack and install matching setup
+python3 ~/qa/bin/install.py --auto --agent all --target /path/to/my-app
+# (Use `python` instead of `python3` on native Windows if needed; `./bin/install.sh` also works on Linux/macOS/Git Bash)
+
+# Or install a curated domain pack
+python3 ~/qa/bin/install.py --pack web-qa --target /path/to/my-app
 
 # Run environment & workspace secret-hygiene diagnostics
-~/qa/bin/install.sh --doctor --target ~/work/my-app
-```
-
-Manual targeted flags are also supported:
-
-```bash
-~/qa/bin/install.sh \
-  --skills requirements-review,pr-test-review,playwright-e2e \
-  --template playwright-ts \
-  --mcp cli-first \
-  --hooks \
-  --agents-md \
-  --agent claude \
-  --symlink \
-  --target ~/work/my-web-app
+python3 ~/qa/bin/install.py --doctor --target /path/to/my-app
 ```
 
 Supported `--agent` targets:
@@ -88,47 +70,31 @@ Supported `--agent` targets:
 * `cursor` -> `.cursor/skills/`
 * `copilot` -> `.github/skills/`
 * `codex` -> `.codex/skills/`
-* `all` -> canonical `.agents/skills/` + symlinks across `.claude/`, `.cursor/`, `.github/`, `.codex/`, plus `CLAUDE.md` and `.github/copilot-instructions.md` linked to `AGENTS.md`
+* `all` -> canonical `.agents/skills/` + cross-tool links across `.claude/`, `.cursor/`, `.github/`, `.codex/`, `CLAUDE.md`, and `.github/copilot-instructions.md` (with automatic copy fallback on Windows when symlinks are disabled)
 
 ## Deterministic CLI Tools
 
-All scripts run with standard Python 3.10+ (`python3`) and zero third-party dependencies:
+All scripts run with standard Python 3.10+ and zero third-party dependencies:
 
 ```bash
+# Scaffold a new contributor skill + trigger evals in one command
+python3 tools/new-skill mobile-appium
+
 # Sanitize a browser .har capture before attaching it to Jira/GitHub
-./tools/har-sanitizer --in capture.har --out capture.sanitized.har --inspect
+python3 tools/har-sanitizer --in capture.har --out capture.sanitized.har --inspect
 
 # Summarize a JUnit XML or Playwright JSON report and cluster identical errors
-./tools/report-summary --input test-results/results.json --markdown
+python3 tools/report-summary --input test-results/results.json --markdown
 
 # Analyze uncommitted git diff for auth/billing/migration risk & test anti-patterns
-./tools/qa-diff-risk --repo .
+python3 tools/qa-diff-risk --repo .
 
 # Validate SKILL.md compliance, run trigger/quality evals, and verify local health
-./tools/validate-skills skills
-./tools/eval-skills
-./tools/qa-doctor --target .
+python3 tools/validate-skills skills
+python3 tools/eval-skills
+python3 tools/qa-doctor --target .
 ```
 
-## Custom MCP Server (`qa-toolbox-mcp`)
+## Contributing
 
-[`mcp/servers/qa-toolbox-mcp/server.py`](mcp/servers/qa-toolbox-mcp/server.py) exposes 7 deterministic QA tools over standard **stdio JSON-RPC MCP**:
-
-* `summarize_test_report` — Parse JUnit XML or Playwright JSON, rank slowest specs, and cluster failures by error signature.
-* `sanitize_har_file` — Redact tokens, cookies, API keys, passwords, and JWTs from `.har` captures.
-* `inspect_har_errors` — Surface 4xx/5xx responses, slow endpoints, mixed content, and potential unmasked token leaks.
-* `generate_edge_case_inputs` — Generate boundary and negative test vectors (`strings`, `unicode`, `dates`, `numbers`, `emails`, `urls`, `files`).
-* `validate_agent_skills` — Lint `SKILL.md` directories for spec compliance.
-* `analyze_git_diff_risk` — Classify git diffs across auth/payments/migrations/API risk domains, missing test coverage, secrets, and `waitForTimeout`/`.only` anti-patterns.
-* `track_flaky_tests` — Record test runs in SQLite (`.qa-history.db`) to distinguish `NEW_REGRESSION` from `CHRONIC_FLAKE`.
-
-See [`mcp/README.md`](mcp/README.md) for CLI-first vs live browser MCP token guidance and preset configs.
-
-## Verify This Toolkit
-
-```bash
-python3 -m unittest discover -s tests -v
-./tools/validate-skills skills
-./tools/eval-skills
-./tools/qa-doctor --target .
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md). Direct pushes to `main` are blocked; please fork, run the local checks above, and open a Pull Request.

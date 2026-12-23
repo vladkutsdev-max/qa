@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report a bug in CLI tools, MCP server, hooks, or installer scripts
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows (PowerShell / CMD)
+        - Windows (WSL2)
+        - Windows (Git Bash)
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce & command run
+      placeholder: |
+        python3 bin/install.py --auto --target .
+    validations:
+      required: true
+  - type: textarea
+    id: actual_expected
+    attributes:
+      label: Expected vs Actual Output
+      description: Please sanitize any tokens, cookies, or private paths before pasting.
+    validations:
+      required: true

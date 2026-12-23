@@ -1,0 +1,11 @@
+# Default owner for governance, CI, hooks, installer, and executable tooling
+* @vladkutsdev-max
+
+# Execution-critical paths always require maintainer sign-off
+/.github/ @vladkutsdev-max
+/bin/ @vladkutsdev-max
+/hooks/ @vladkutsdev-max
+/hooks.json @vladkutsdev-max
+/mcp/ @vladkutsdev-max
+/tools/ @vladkutsdev-max
+/AGENTS.md @vladkutsdev-max

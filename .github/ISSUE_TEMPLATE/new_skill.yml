@@ -1,0 +1,28 @@
+name: Propose a QA Skill or Playbook
+description: Suggest a reusable QA skill, edge-case checklist, or domain pack
+title: "[Skill Proposal]: "
+labels: ["enhancement", "qa-skill"]
+body:
+  - type: input
+    id: skill_name
+    attributes:
+      label: Proposed skill or pack name (lowercase-hyphenated)
+      placeholder: e.g. mobile-appium or graphql-contract-audit
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What everyday QA problem does this solve?
+      placeholder: Describe the manual pain point, bug pattern, or workflow this automates/improves.
+    validations:
+      required: true
+  - type: textarea
+    id: triggers
+    attributes:
+      label: Example user prompts that should trigger this skill
+      placeholder: |
+        - "Review my Appium Android test suite for flaky waits"
+        - "Write a mobile E2E test for biometric login"
+    validations:
+      required: true

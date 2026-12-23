@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -400,11 +402,12 @@ class TestMcpStdioServer(unittest.TestCase):
                     },
                 },
             ]
-            # Test launching via mcp_config.json shell wrapper with PLUGIN_ROOT unset from REPO_ROOT
+            # Test launching via mcp_config.json Python runner with PLUGIN_ROOT unset from REPO_ROOT
             mcp_cfg = json.loads((REPO_ROOT / "mcp_config.json").read_text(encoding="utf-8"))
             cmd_info = mcp_cfg["mcpServers"]["qa-toolbox"]
+            py_cmd = shutil.which(cmd_info["command"]) or sys.executable
             proc = subprocess.run(
-                [cmd_info["command"], *cmd_info["args"]],
+                [py_cmd, *cmd_info["args"]],
                 cwd=str(REPO_ROOT),
                 input="\n".join(json.dumps(r) for r in reqs) + "\n",
                 text=True,
@@ -530,6 +533,27 @@ class TestDiffRiskFlakesHooksAndEvals(unittest.TestCase):
         doc_report = run_doctor(REPO_ROOT, target_dir=REPO_ROOT)
         self.assertTrue(doc_report["ok"], f"Doctor failed: {doc_report}")
 
+    def test_new_skill_scaffolding_validates_cleanly(self) -> None:
+        import runpy
+
+        ns = runpy.run_path(str(REPO_ROOT / "tools" / "new-skill"))
+        scaffold_skill = ns["scaffold_skill"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            shutil.copytree(REPO_ROOT / "skills", tmp_root / "skills")
+            shutil.copytree(REPO_ROOT / "evals", tmp_root / "evals")
+
+            created = scaffold_skill(tmp_root, "mobile-appium")
+            self.assertTrue(Path(created["skill_md"]).is_file())
+            self.assertTrue(Path(created["eval_file"]).is_file())
+
+            lint_res = validate_skills_dir(tmp_root / "skills")
+            self.assertTrue(lint_res["valid"], f"Scaffolded skill lint errors: {lint_res['errors']}")
+
+            eval_res = run_skill_evals(tmp_root)
+            self.assertTrue(eval_res["ok"], f"Scaffolded skill eval failure: {eval_res}")
+
 
 class TestRepoConfigsAndInstaller(unittest.TestCase):
     def test_all_json_files_valid(self) -> None:
@@ -541,28 +565,28 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             *(REPO_ROOT / ".claude-plugin").rglob("*.json"),
             *(REPO_ROOT / "evals").rglob("*.json"),
             *(REPO_ROOT / "mcp").rglob("*.json"),
+            *(REPO_ROOT / "packs").rglob("*.json"),
             *(REPO_ROOT / "templates").rglob("*.json"),
         ]
         self.assertGreater(len(json_files), 0)
         for path in json_files:
             json.loads(path.read_text(encoding="utf-8"))
 
-    def test_auto_detect_and_installer_modes(self) -> None:
-        installer = REPO_ROOT / "bin" / "install.sh"
+    def test_auto_detect_pack_and_cross_platform_installer(self) -> None:
+        installer_py = REPO_ROOT / "bin" / "install.py"
         with tempfile.TemporaryDirectory() as tmp:
-            # 1. Explicit copy mode
+            # 1. Explicit copy mode + --pack security-qa
             copy_target = Path(tmp) / "app-copy"
             subprocess.run(
                 [
-                    str(installer),
-                    "--skills",
-                    "requirements-review,playwright-e2e",
+                    sys.executable,
+                    str(installer_py),
+                    "--pack",
+                    "security-qa",
                     "--template",
                     "playwright-ts",
                     "--mcp",
                     "web-qa",
-                    "--agents-md",
-                    "--hooks",
                     "--target",
                     str(copy_target),
                 ],
@@ -570,15 +594,14 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertTrue((copy_target / ".agents" / "skills" / "requirements-review" / "SKILL.md").is_file())
-            self.assertTrue((copy_target / ".agents" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
+            self.assertTrue((copy_target / ".agents" / "skills" / "api-contract-audit" / "SKILL.md").is_file())
             self.assertTrue((copy_target / "playwright.config.ts").is_file())
             self.assertTrue((copy_target / "AGENTS.md").is_file())
             self.assertTrue((copy_target / ".agents" / "hooks.json").is_file())
             self.assertTrue((copy_target / ".agents" / "hooks" / "qa_guard.py").is_file())
             mcp_cfg = (copy_target / ".mcp.json").read_text(encoding="utf-8")
             self.assertNotIn("__QA_REPO_PATH__", mcp_cfg)
-            self.assertIn(str(REPO_ROOT), mcp_cfg)
+            self.assertIn("server.py", mcp_cfg)
             json.loads(mcp_cfg)
 
             # 2. --auto + --agent all cross-tool wiring
@@ -593,19 +616,23 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             self.assertIn("playwright-e2e", profile["recommended_skills"])
 
             subprocess.run(
-                [str(installer), "--auto", "--agent", "all", "--target", str(auto_target)],
+                [sys.executable, str(installer_py), "--auto", "--agent", "all", "--target", str(auto_target)],
                 check=True,
                 capture_output=True,
                 text=True,
             )
             self.assertTrue((auto_target / ".agents" / "skills" / "repo-qa-onboarding" / "SKILL.md").is_file())
-            self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e").is_symlink())
-            self.assertTrue((auto_target / ".cursor" / "skills" / "playwright-e2e").is_symlink())
-            self.assertTrue((auto_target / ".github" / "skills" / "playwright-e2e").is_symlink())
-            self.assertTrue((auto_target / ".codex" / "skills" / "playwright-e2e").is_symlink())
-            self.assertTrue((auto_target / "CLAUDE.md").is_symlink())
-            self.assertTrue((auto_target / ".github" / "copilot-instructions.md").is_symlink())
+            self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / ".cursor" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / ".github" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / ".codex" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / "CLAUDE.md").is_file())
+            self.assertTrue((auto_target / ".github" / "copilot-instructions.md").is_file())
             self.assertTrue((auto_target / ".github" / "workflows" / "qa-pr-gate.yml").is_file())
+
+            if os.name != "nt":
+                self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e").is_symlink())
+                self.assertTrue((auto_target / "CLAUDE.md").is_symlink())
 
     def test_cli_entrypoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -615,6 +642,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
 
             har_proc = subprocess.run(
                 [
+                    sys.executable,
                     str(REPO_ROOT / "tools" / "har-sanitizer"),
                     "--in",
                     str(har_in),
@@ -639,6 +667,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             )
             rep_proc = subprocess.run(
                 [
+                    sys.executable,
                     str(REPO_ROOT / "tools" / "report-summary"),
                     "--input",
                     str(report_in),
@@ -652,7 +681,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             self.assertIn("Test Summary (FAIL)", rep_proc.stdout)
 
             val_proc = subprocess.run(
-                [str(REPO_ROOT / "tools" / "validate-skills"), str(REPO_ROOT / "skills"), "--json"],
+                [sys.executable, str(REPO_ROOT / "tools" / "validate-skills"), str(REPO_ROOT / "skills"), "--json"],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -660,7 +689,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             self.assertTrue(json.loads(val_proc.stdout)["valid"])
 
             eval_proc = subprocess.run(
-                [str(REPO_ROOT / "tools" / "eval-skills"), "--json"],
+                [sys.executable, str(REPO_ROOT / "tools" / "eval-skills"), "--json"],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -668,7 +697,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             self.assertTrue(json.loads(eval_proc.stdout)["ok"])
 
             doc_proc = subprocess.run(
-                [str(REPO_ROOT / "tools" / "qa-doctor"), "--target", str(REPO_ROOT), "--json"],
+                [sys.executable, str(REPO_ROOT / "tools" / "qa-doctor"), "--target", str(REPO_ROOT), "--json"],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -690,5 +719,6 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

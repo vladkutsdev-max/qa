@@ -1,0 +1,13 @@
+{
+  "name": "release-qa",
+  "description": "Release readiness, PR risk audit, defect reporting, and flaky triage pack",
+  "skills": [
+    "pr-test-review",
+    "bug-report-writer",
+    "flaky-test-triage"
+  ],
+  "templates": ["k6-smoke"],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

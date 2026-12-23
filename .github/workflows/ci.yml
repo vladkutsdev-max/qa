@@ -6,9 +6,17 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  verify-os:
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -17,42 +25,46 @@ jobs:
           python-version: "3.12"
 
       - name: Run Python unit, hook, eval, and MCP stdio integration tests
-        run: python3 -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -v
 
       - name: Validate Agent Skills spec compliance
-        run: ./tools/validate-skills skills
+        run: python tools/validate-skills skills
 
       - name: Run deterministic skill trigger and quality evals
-        run: ./tools/eval-skills
+        run: python tools/eval-skills
 
       - name: Run QA Doctor diagnostics
-        run: ./tools/qa-doctor --target .
+        run: python tools/qa-doctor --target .
 
-      - name: Validate JSON manifests, hooks, evals, and presets
+      - name: Validate JSON manifests, packs, hooks, evals, and presets
         run: |
-          python3 -c '
-          import json, pathlib
-          roots = ["plugin.json", "hooks.json", "mcp_config.json"]
-          files = [pathlib.Path(p) for p in roots]
-          for d in (".agents", ".claude-plugin", "evals", "mcp", "templates"):
-              files.extend(pathlib.Path(d).rglob("*.json"))
-          for path in files:
-              json.loads(path.read_text(encoding="utf-8"))
-              print("OK:", path)
-          '
+          python -c "import json, pathlib; files = [pathlib.Path(p) for p in ('plugin.json','hooks.json','mcp_config.json')]; [files.extend(pathlib.Path(d).rglob('*.json')) for d in ('.agents','.claude-plugin','evals','mcp','packs','templates')]; [json.loads(f.read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON files')"
 
-      - name: Shell syntax check & --auto installer smoke test
+      - name: Test cross-platform Python installer (--auto & --pack)
+        shell: bash
+        run: |
+          python bin/install.py --list
+          TMP_DIR="$(mktemp -d)"
+          printf '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@playwright/test":"1.56.0"}}\n' > "$TMP_DIR/package.json"
+          python bin/install.py --auto --agent all --target "$TMP_DIR"
+          test -f "$TMP_DIR/.agents/skills/repo-qa-onboarding/SKILL.md"
+          test -f "$TMP_DIR/.claude/skills/playwright-e2e/SKILL.md"
+          test -f "$TMP_DIR/.agents/hooks.json"
+          test -f "$TMP_DIR/.agents/hooks/qa_guard.py"
+          test -f "$TMP_DIR/.mcp.json"
+          test -f "$TMP_DIR/AGENTS.md"
+          test -f "$TMP_DIR/CLAUDE.md"
+          rm -rf "$TMP_DIR"
+
+      - name: Check Bash installer on Unix
+        if: runner.os != 'Windows'
         run: |
           bash -n bin/install.sh
           ./bin/install.sh --list
-          TMP_DIR="$(mktemp -d)"
-          printf '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@playwright/test":"1.56.0"}}\n' > "$TMP_DIR/package.json"
-          ./bin/install.sh --auto --agent all --target "$TMP_DIR"
-          test -f "$TMP_DIR/.agents/skills/repo-qa-onboarding/SKILL.md"
-          test -L "$TMP_DIR/.claude/skills/playwright-e2e"
-          test -f "$TMP_DIR/.agents/hooks.json"
-          test -x "$TMP_DIR/.agents/hooks/qa_guard.py"
-          test -f "$TMP_DIR/.mcp.json"
-          test -f "$TMP_DIR/AGENTS.md"
-          test -L "$TMP_DIR/CLAUDE.md"
-          rm -rf "$TMP_DIR"
+
+  verify:
+    name: verify
+    needs: [verify-os]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "All OS checks passed"

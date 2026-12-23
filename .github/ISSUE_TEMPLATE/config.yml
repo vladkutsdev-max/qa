@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Agent Skills Open Specification
+    url: https://agentskills.io/specification
+    about: Reference specification for SKILL.md frontmatter and directory layout

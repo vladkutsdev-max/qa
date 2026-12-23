@@ -1,0 +1,15 @@
+{
+  "name": "api-qa",
+  "description": "Backend API contract audit, Pytest/Schemathesis starter, and API MCP bundle",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "api-contract-audit"
+  ],
+  "templates": ["api-pytest", "github-actions"],
+  "mcp_preset": "api-qa",
+  "hooks": true,
+  "agents_md": true
+}

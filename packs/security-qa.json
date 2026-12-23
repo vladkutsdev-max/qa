@@ -1,0 +1,14 @@
+{
+  "name": "security-qa",
+  "description": "RBAC/IDOR, input boundary, secret hygiene, and API security review pack",
+  "skills": [
+    "requirements-review",
+    "pr-test-review",
+    "api-contract-audit",
+    "bug-report-writer"
+  ],
+  "templates": [],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

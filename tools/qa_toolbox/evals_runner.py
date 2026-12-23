@@ -34,7 +34,6 @@ _STOPWORDS = frozenset(
 
 def _tokenize(text: str) -> set[str]:
     tokens = set(_WORD_RE.findall(text.lower())) - _STOPWORDS
-    # Include simple stems for plural/ing/ed forms so routing behaves cleanly without NLP libs
     expanded: set[str] = set(tokens)
     for tok in tokens:
         if len(tok) > 4 and tok.endswith("s"):
@@ -57,21 +56,42 @@ def _score_prompt_against_skill(prompt: str, skill_name: str, description: str) 
     return name_overlap + desc_overlap + exact_phrase
 
 
+def _load_trigger_cases(skills_dir: Path, evals_dir: Path) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+    triggers_dir = evals_dir / "triggers"
+    if triggers_dir.is_dir():
+        for path in sorted(triggers_dir.glob("*.json")):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            cases.extend(data.get("cases", []))
+
+    # Also support optional self-contained skills/<name>/evals.json
+    for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        local_eval = sdir / "evals.json"
+        if local_eval.is_file():
+            data = json.loads(local_eval.read_text(encoding="utf-8"))
+            cases.extend(data.get("cases", []))
+
+    legacy = evals_dir / "trigger_evals.json"
+    if not cases and legacy.is_file():
+        data = json.loads(legacy.read_text(encoding="utf-8"))
+        cases.extend(data.get("cases", []))
+
+    return cases
+
+
 def run_skill_evals(qa_root: str | Path) -> dict[str, Any]:
     """Run deterministic trigger-routing and seeded quality-fixture evaluations."""
     root = Path(qa_root).resolve()
     skills_dir = root / "skills"
     evals_dir = root / "evals"
 
-    # Load all skill metadata (name + description only, matching progressive disclosure)
     skills_meta: dict[str, str] = {}
     for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
         skill_md = sdir / "SKILL.md"
         fm, _ = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
         skills_meta[str(fm["name"])] = str(fm["description"])
 
-    trigger_data = json.loads((evals_dir / "trigger_evals.json").read_text(encoding="utf-8"))
-    cases = trigger_data.get("cases", [])
+    cases = _load_trigger_cases(skills_dir, evals_dir)
 
     covered_skills = {c["expected_skill"] for c in cases}
     missing_coverage = sorted(set(skills_meta.keys()) - covered_skills)
@@ -97,7 +117,6 @@ def run_skill_evals(qa_root: str | Path) -> dict[str, Any]:
             }
         )
 
-    # Quality fixture rubric check
     quality_dir = evals_dir / "quality_evals"
     rubric = json.loads((quality_dir / "pr_review_rubric.json").read_text(encoding="utf-8"))
     diff_text = (quality_dir / rubric["diff_file"]).read_text(encoding="utf-8")

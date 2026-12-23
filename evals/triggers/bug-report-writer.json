@@ -1,0 +1,15 @@
+{
+  "skill": "bug-report-writer",
+  "cases": [
+    {
+      "id": "bug-report-har",
+      "prompt": "Turn these raw QA notes, console errors, and HAR capture into a developer-ready bug report for Jira.",
+      "expected_skill": "bug-report-writer"
+    },
+    {
+      "id": "bug-report-repro",
+      "prompt": "Log a defect with minimal reproduction steps and severity from this stack trace.",
+      "expected_skill": "bug-report-writer"
+    }
+  ]
+}

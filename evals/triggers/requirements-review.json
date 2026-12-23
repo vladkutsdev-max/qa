@@ -1,0 +1,15 @@
+{
+  "skill": "requirements-review",
+  "cases": [
+    {
+      "id": "req-review-prd",
+      "prompt": "Review this Jira user story and PRD before implementation starts to find missing acceptance criteria and edge cases.",
+      "expected_skill": "requirements-review"
+    },
+    {
+      "id": "req-review-backlog",
+      "prompt": "Refine this feature spec and surface ambiguities around permissions, retries, and boundary states.",
+      "expected_skill": "requirements-review"
+    }
+  ]
+}
