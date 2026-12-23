@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +48,7 @@ def record_test_run(
 ) -> dict[str, Any]:
     """Ingest a JUnit XML or Playwright JSON report into SQLite history."""
     fmt, records, _ = parse_report_records(report_path, format_hint=format_hint)
-    run_at = datetime.now(timezone.utc).isoformat()
+    run_at = datetime.now(UTC).isoformat()
 
     with _connect(db_path) as conn:
         cur = conn.execute(

@@ -12,7 +12,7 @@ from typing import Any
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_REPO_ROOT / "tools"))
 
-from qa_toolbox import (  # noqa: E402
+from qa_toolbox import (
     VALID_CATEGORIES,
     __version__,
     analyze_git_diff_risk,

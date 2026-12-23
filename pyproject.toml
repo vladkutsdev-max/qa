@@ -1,0 +1,20 @@
+[project]
+name = "qa-engineering-toolkit"
+version = "0.2.0"
+description = "Reusable QA skills, guard hooks, Playwright/pytest templates, MCP utilities, and real test demos."
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PIE", "PLW", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"bin/*.py" = ["E402"]
+"mcp/servers/qa-toolbox-mcp/*.py" = ["E402"]
+"tests/*.py" = ["E402"]
+"examples/**/*.py" = ["E402"]

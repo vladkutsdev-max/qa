@@ -108,6 +108,7 @@ def scan_test_antipatterns(content: str, file_path: str = "<input>") -> list[dic
 def _load_git_diff(repo_path: Path, base_ref: str) -> str:
     proc = subprocess.run(
         ["git", "-C", str(repo_path), "diff", "--no-color", base_ref],
+        check=False,
         capture_output=True,
         text=True,
         timeout=15,

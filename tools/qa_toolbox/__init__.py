@@ -11,8 +11,8 @@ from .skills_lint import validate_skills_dir
 from .testdata import VALID_CATEGORIES, generate_edge_cases
 
 __all__ = [
-    "__version__",
     "VALID_CATEGORIES",
+    "__version__",
     "analyze_git_diff_risk",
     "detect_project_profile",
     "format_markdown_summary",

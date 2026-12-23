@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -244,8 +243,10 @@ def format_markdown_summary(summary: dict[str, Any]) -> str:
         f"## Test Summary ({status_label})",
         "",
         f"- **Format:** `{summary['format']}`",
-        f"- **Total:** {summary['total']} | **Passed:** {summary['passed']} | "
-        f"**Failed:** {summary['failed']} | **Flaky:** {summary['flaky']} | **Skipped:** {summary['skipped']}",
+        (
+            f"- **Total:** {summary['total']} | **Passed:** {summary['passed']} | "
+            f"**Failed:** {summary['failed']} | **Flaky:** {summary['flaky']} | **Skipped:** {summary['skipped']}"
+        ),
         f"- **Duration:** {duration_s:.2f}s",
         "",
     ]

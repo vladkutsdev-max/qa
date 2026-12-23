@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -22,11 +23,6 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("stripe_live_key", re.compile(r"\bsk_live_[A-Za-z0-9]{16,}\b")),
 ]
 
-_STAGE_SENSITIVE_RE = re.compile(
-    r"\bgit\s+add\b.*(?:\.env\b(?![\w.-]*example)|(?<!\.sanitized)\.har\b|\.trace\.zip\b|\bid_rsa\b|\.pem\b)",
-    re.IGNORECASE,
-)
-_FORCE_PUSH_MAIN_RE = re.compile(r"\bgit\s+push\b.*(?:--force|-f\b).*\b(?:main|master)\b", re.IGNORECASE)
 _DESTRUCTIVE_SQL_RE = re.compile(r"\b(?:DROP\s+TABLE|TRUNCATE\s+TABLE)\b", re.IGNORECASE)
 
 _ANTIPATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -37,25 +33,166 @@ _ANTIPATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _SKIP_RE = re.compile(r"\b(?:test\.skip|it\.skip|pytest\.mark\.skip)\b")
 _TICKET_RE = re.compile(r"(?:https?://|[A-Z]{2,}-\d+|#\d+)")
 
+_PROTECTED_BRANCHES = frozenset({"main", "master"})
+_FORCE_FLAGS = frozenset({"-f", "--force", "--force-with-lease", "--force-if-includes"})
+_BULK_ADD_TOKENS = frozenset({".", "./", "..", "*", "-A", "--all", "-u", "--update"})
 
-def _check_command(cmd: str) -> str | None:
-    if _STAGE_SENSITIVE_RE.search(cmd):
-        return (
-            "Blocked by QA Guard: avoid staging raw .har, .env, .trace.zip, or private key files. "
-            "Use tools/har-sanitizer for .har captures and keep secrets out of git."
+
+def _is_sensitive_path(path_str: str) -> bool:
+    name = Path(path_str).name
+    lower = path_str.lower()
+    if name == ".env" or (name.startswith(".env.") and not name.endswith((".example", ".sample", ".template"))):
+        return True
+    if lower.endswith(".har") and not lower.endswith(".sanitized.har"):
+        return True
+    return lower.endswith((".trace.zip", ".pem", ".key")) or name in {"id_rsa", "id_ed25519"}
+
+
+def _split_shell_segments(cmd: str) -> list[list[str]]:
+    """Split a shell command line into individual argv segments across &&, ||, ;, |."""
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        tokens = cmd.split()
+
+    segments: list[list[str]] = []
+    current: list[str] = []
+    for tok in tokens:
+        if tok in {"&&", "||", ";", "|"}:
+            if current:
+                segments.append(current)
+                current = []
+        else:
+            current.append(tok)
+    if current:
+        segments.append(current)
+    return segments
+
+
+def _current_git_branch(cwd: str) -> str:
+    root = Path(cwd) if cwd else Path.cwd()
+    if not (root / ".git").exists():
+        return ""
+    # symbolic-ref works even on newly initialized repos with an unborn HEAD branch
+    sym = subprocess.run(
+        ["git", "-C", str(root), "symbolic-ref", "--short", "-q", "HEAD"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if sym.returncode == 0 and sym.stdout.strip():
+        return sym.stdout.strip()
+    proc = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
+def _untracked_or_modified_sensitive_files(cwd: str) -> list[str]:
+    root = Path(cwd) if cwd else Path.cwd()
+    if not (root / ".git").exists():
+        return []
+    proc = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain", "-uall"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if proc.returncode != 0:
+        return []
+    hits: list[str] = []
+    for line in proc.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        rel = line[3:].strip().split(" -> ")[-1].strip('"')
+        if _is_sensitive_path(rel):
+            hits.append(rel)
+    return hits
+
+
+def _check_git_segment(tokens: list[str], cwd: str) -> str | None:
+    if not tokens or Path(tokens[0]).name != "git":
+        return None
+
+    # Find subcommand (skipping global flags like -C <dir>)
+    idx = 1
+    while idx < len(tokens):
+        if tokens[idx] in {"-C", "-c", "--git-dir", "--work-tree"}:
+            idx += 2
+            continue
+        if tokens[idx].startswith("-"):
+            idx += 1
+            continue
+        break
+    if idx >= len(tokens):
+        return None
+
+    subcmd = tokens[idx]
+    rest = tokens[idx + 1 :]
+
+    if subcmd == "push":
+        has_force = any(
+            t in _FORCE_FLAGS or t.startswith(("--force-with-lease=", "+"))
+            for t in rest
         )
-    if _FORCE_PUSH_MAIN_RE.search(cmd):
-        return "Blocked by QA Guard: force-pushing to main/master is disallowed."
+        if not has_force:
+            return None
+
+        targets_protected = False
+        explicit_branches: list[str] = []
+        for tok in rest:
+            if tok.startswith("-"):
+                continue
+            ref = tok.lstrip("+").split(":")[-1].removeprefix("refs/heads/")
+            if ref in _PROTECTED_BRANCHES:
+                targets_protected = True
+            elif ref and ref not in {"origin", "upstream"}:
+                explicit_branches.append(ref)
+
+        if not targets_protected and not explicit_branches and _current_git_branch(cwd) in _PROTECTED_BRANCHES:
+            targets_protected = True
+
+        if targets_protected:
+            return "Blocked by QA Guard: force-pushing to main/master is disallowed."
+
+    if subcmd == "add":
+        for tok in rest:
+            if not tok.startswith("-") and _is_sensitive_path(tok):
+                return (
+                    f"Blocked by QA Guard: refusing to stage sensitive file '{tok}'. "
+                    "Use tools/har-sanitizer for .har captures and keep secrets out of git."
+                )
+        if any(tok in _BULK_ADD_TOKENS for tok in rest):
+            sensitive = _untracked_or_modified_sensitive_files(cwd)
+            if sensitive:
+                return (
+                    f"Blocked by QA Guard: bulk 'git add' would stage sensitive file(s): {', '.join(sensitive[:5])}. "
+                    "Sanitize or remove them before staging."
+                )
+
+    return None
+
+
+def _check_command(cmd: str, cwd: str = "") -> str | None:
     if _DESTRUCTIVE_SQL_RE.search(cmd):
         return "Blocked by QA Guard: destructive SQL (DROP TABLE / TRUNCATE TABLE) requires explicit human execution."
+    for seg in _split_shell_segments(cmd):
+        err = _check_git_segment(seg, cwd)
+        if err:
+            return err
     return None
 
 
 def _check_write_content(target_path: str, content: str) -> str | None:
-    if target_path:
+    if target_path and _is_sensitive_path(target_path):
         name = Path(target_path).name
-        if name == ".env" or (name.endswith(".har") and not name.endswith(".sanitized.har")):
-            return f"Blocked by QA Guard: refusing to write sensitive file '{name}' directly."
+        return f"Blocked by QA Guard: refusing to write sensitive file '{name}' directly."
     for kind, pattern in _SECRET_PATTERNS:
         if pattern.search(content):
             return f"Blocked by QA Guard: detected potential hardcoded secret ({kind}) in file edit."
@@ -68,6 +205,7 @@ def _scan_modified_tests(cwd: str) -> list[str]:
         return []
     proc = subprocess.run(
         ["git", "-C", str(root), "status", "--porcelain", "-uall"],
+        check=False,
         capture_output=True,
         text=True,
         timeout=5,
@@ -79,7 +217,7 @@ def _scan_modified_tests(cwd: str) -> list[str]:
     for raw_line in proc.stdout.splitlines():
         if len(raw_line) < 4:
             continue
-        rel_path = raw_line[3:].strip().split(" -> ")[-1]
+        rel_path = raw_line[3:].strip().split(" -> ")[-1].strip('"')
         if not _TEST_FILE_RE.search(rel_path):
             continue
         candidate = root / rel_path
@@ -104,6 +242,7 @@ def _scan_modified_tests(cwd: str) -> list[str]:
 def process_hook_event(payload: dict[str, Any]) -> dict[str, Any]:
     """Evaluate a PreToolUse or Stop hook JSON payload and return strict protocol JSON."""
     event = str(payload.get("hookEventName", ""))
+    cwd = str(payload.get("cwd") or "")
 
     if event == "PreToolUse":
         tool_call = payload.get("toolCall") or {}
@@ -114,7 +253,7 @@ def process_hook_event(payload: dict[str, Any]) -> dict[str, Any]:
 
         if tool_name in {"run_command", "Bash", "bash"}:
             cmd = str(args.get("CommandLine") or args.get("command") or "")
-            deny_reason = _check_command(cmd)
+            deny_reason = _check_command(cmd, cwd=cwd)
             if deny_reason:
                 return {"decision": "deny", "reason": deny_reason}
             return {"decision": "allow"}
@@ -135,7 +274,6 @@ def process_hook_event(payload: dict[str, Any]) -> dict[str, Any]:
     if event == "Stop":
         if payload.get("continuationActive"):
             return {}
-        cwd = str(payload.get("cwd") or "")
         issues = _scan_modified_tests(cwd)
         if issues:
             preview = ", ".join(issues[:6])

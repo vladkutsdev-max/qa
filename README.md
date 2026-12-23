@@ -1,100 +1,75 @@
-# Reusable QA Engineering Toolkit
+# QA Engineering Portfolio & Reusable Toolkit
 
-A modular, open-source Quality Engineering toolkit designed to drop into any software project in seconds across **Linux, macOS, and Windows**. It combines **zero-clone Agent Skills (`SKILL.md`)**, **plugin packaging (`plugin.json`, `.claude-plugin/`)**, **deterministic guardrail hooks (`hooks.json`)**, **domain packs (`packs/`)**, **a 7-tool zero-dependency QA MCP server**, **cross-platform auto-detect bootstrapping (`bin/install.py`)**, **modular skill evals (`evals/triggers/`)**, **day-1 starter templates**, and **senior QA playbooks**.
+[![CI](https://github.com/vladkutsdev-max/qa/actions/workflows/ci.yml/badge.svg)](https://github.com/vladkutsdev-max/qa/actions/workflows/ci.yml)
+[![Demo Suites](https://github.com/vladkutsdev-max/qa/actions/workflows/demo-tests.yml/badge.svg)](https://github.com/vladkutsdev-max/qa/actions/workflows/demo-tests.yml)
+[![Live Playwright Report](https://img.shields.io/badge/Playwright_Report-GitHub_Pages-2ea44f)](https://vladkutsdev-max.github.io/qa/)
 
-## Repository Structure
+Built by **[vladkutsdev-max](https://github.com/vladkutsdev-max)** — a QA engineer with 10 years of manual and automated testing experience across web portals, REST APIs, and relational backends.
 
-```text
-qa/
-├── AGENTS.md                  # Single source of truth for QA engineering rules
-├── CONTRIBUTING.md            # Contributor guide for adding skills, packs, templates & tools
-├── plugin.json                # Antigravity / Gemini native plugin manifest
-├── .claude-plugin/            # Claude Code plugin manifest
-├── hooks.json & hooks/        # Deterministic PreToolUse & Stop QA guardrails
-├── mcp_config.json            # Default plugin MCP config for qa-toolbox-mcp
-├── skills/                    # Open-standard SKILL.md workflows (agentskills.io)
-│   ├── repo-qa-onboarding/    # Day-1 stack discovery -> qa-context.md & seed.spec.ts
-│   ├── requirements-review/   # Turn tickets/PRDs into edge cases & test ideas before dev
-│   ├── pr-test-review/        # Audit PR diffs for missing coverage, races, & security gaps
-│   ├── bug-report-writer/     # Turn raw notes, logs, & HARs into crisp repro reports
-│   ├── api-contract-audit/    # Review OpenAPI/REST specs for validation, auth, & drift
-│   ├── playwright-e2e/        # Opinionated Playwright patterns (a11y locators, CLI-first)
-│   └── flaky-test-triage/     # Diagnose root causes of CI flakiness systematically
-├── packs/                     # Domain bundles (web-qa, api-qa, security-qa, release-qa)
-├── agents/                    # Specialized agent personas & Playwright healer guardrails
-├── mcp/
-│   ├── presets/               # cli-first (minimal), web-qa, and api-qa MCP presets
-│   └── servers/
-│       └── qa-toolbox-mcp/    # Zero-dependency stdio MCP server (7 QA tools)
-├── templates/                 # Copy-ready Day-1 starters & CI workflows
-├── tools/                     # Cross-platform Python CLI scripts (har-sanitizer, new-skill, etc.)
-├── evals/triggers/            # Per-skill trigger routing evals + quality benchmarks
-├── playbooks/                 # Checklists & templates forged from real-world production bugs
-├── bin/install.py & install.sh # Cross-platform installer (--auto, --pack, --doctor, --all)
-└── tests/                     # Automated unit, hook, eval, installer, & MCP stdio tests
-```
+Instead of shipping standalone checklists, this repo pairs **real Playwright E2E, API, accessibility, and SQL tests** running in CI with a practical, zero-dependency QA toolkit (Playwright/pytest templates, HAR secret sanitizer, report failure clustering, safety hooks, and focused Agent Skills).
 
-## Fast Apply on Any Project (Linux, macOS, Windows)
+![SauceDemo Playwright End-to-End Flow](examples/saucedemo-playwright/assets/demo.gif)
 
-### Option A: Zero-Clone Skill Install (Any AI Agent)
-Install skills directly from GitHub without cloning first:
+---
+
+## Real Testing Proof (`examples/`)
+
+| Showcase | Target App | Coverage & Artifacts |
+| :--- | :--- | :--- |
+| **[SauceDemo UI E2E](examples/saucedemo-playwright/README.md)** | `https://www.saucedemo.com` | **17 Playwright TypeScript tests** (auth & lockout guards, sorting, cart persistence, 8% tax checkout math, `@axe-core/playwright` WCAG checks, and 3 quarantined `test.fail()` defect reproducers) + **[Live CI HTML Report](https://vladkutsdev-max.github.io/qa/)** |
+| **[QA Design & Defects](examples/saucedemo-playwright/BUG_REPORTS.md)** | SauceDemo (`problem_user`, `visual_user`, `error_user`) | [1-Page Test Strategy](examples/saucedemo-playwright/TEST_STRATEGY.md) · [BVA, Decision Table & State Diagram](examples/saucedemo-playwright/TEST_CASE_DESIGN.md) · [45-Min Exploratory Session](examples/saucedemo-playwright/EXPLORATORY_REPORT.md) · [5 Bug Reports w/ Screenshots](examples/saucedemo-playwright/BUG_REPORTS.md) |
+| **[Restful-Booker API + SQL](examples/restful-booker-api/README.md)** | `https://restful-booker.herokuapp.com` | **10 Python checks**: `/auth` tokens, `POST`/`GET`/`PUT`/`PATCH`/`DELETE` contract schemas, `403` RBAC & negative payloads, plus SQLite relational integrity & ledger reconciliation |
+
+---
+
+## Focused Agent Skills (`skills/`)
+
+Core skills kept tight and prioritized for day-to-day testing (canonical `.agents/skills/` plus Claude Code & GitHub Copilot symlinks):
+
+- **[`requirements-review`](skills/requirements-review/SKILL.md)** — Surface ambiguous acceptance criteria, auth boundaries, and edge cases before implementation.
+- **[`pr-test-review`](skills/pr-test-review/SKILL.md)** — Audit diffs for missing tests, race conditions, and insecure patterns.
+- **[`bug-report-writer`](skills/bug-report-writer/SKILL.md)** — Convert logs, screenshots, and sanitized HAR captures into developer-ready repro steps.
+- **[`playwright-e2e`](skills/playwright-e2e/SKILL.md)** — Enforce accessibility-first locators, isolated state, and zero `waitForTimeout` sleeps.
+
+> **Experimental Skills:** [`api-contract-audit`](skills/api-contract-audit/SKILL.md), [`flaky-test-triage`](skills/flaky-test-triage/SKILL.md), and [`repo-qa-onboarding`](skills/repo-qa-onboarding/SKILL.md) are marked experimental while the core four remain in focus.
+
+---
+
+## Toolkit Quick Start (Linux, macOS, Windows)
+
+Everything in [`tools/`](tools), [`hooks/`](hooks), and [`mcp/`](mcp) runs on standard Python 3.11+ with zero external pip dependencies.
 
 ```bash
-# Universal Skills CLI (Claude Code, Cursor, Codex, Antigravity, Copilot, Gemini CLI)
+# 1. Install skills from GitHub without cloning
 npx skills add vladkutsdev-max/qa
 
-# Or install a single skill via GitHub CLI
-gh skill install vladkutsdev-max/qa pr-test-review
-```
-
-### Option B: Full Cross-Platform Bootstrap (Skills + Rules + Hooks + MCP + Starters)
-Clone once on your workstation and apply everything tailored to any repository in one command:
-
-```bash
+# 2. Or clone once and bootstrap any repo (.agents/, Claude Code, Copilot, templates, hooks)
 git clone https://github.com/vladkutsdev-max/qa.git ~/qa
+python3 ~/qa/bin/install.py --auto --target /path/to/your-app
 
-# Linux / macOS / Windows PowerShell: auto-detect stack and install matching setup
-python3 ~/qa/bin/install.py --auto --agent all --target /path/to/my-app
-# (Use `python` instead of `python3` on native Windows if needed; `./bin/install.sh` also works on Linux/macOS/Git Bash)
-
-# Or install a curated domain pack
-python3 ~/qa/bin/install.py --pack web-qa --target /path/to/my-app
-
-# Run environment & workspace secret-hygiene diagnostics
-python3 ~/qa/bin/install.py --doctor --target /path/to/my-app
+# 3. Deterministic utilities
+python3 tools/har-sanitizer --in raw.har --out clean.sanitized.har --inspect
+python3 tools/report-summary --input examples/saucedemo-playwright/test-results/results.json --markdown
+python3 tools/qa-diff-risk --repo .
 ```
 
-Supported `--agent` targets:
-* `agents` -> `.agents/skills/` (canonical open standard)
-* `claude` -> `.claude/skills/`
-* `cursor` -> `.cursor/skills/`
-* `copilot` -> `.github/skills/`
-* `codex` -> `.codex/skills/`
-* `all` -> canonical `.agents/skills/` + cross-tool links across `.claude/`, `.cursor/`, `.github/`, `.codex/`, `CLAUDE.md`, and `.github/copilot-instructions.md` (with automatic copy fallback on Windows when symlinks are disabled)
+### Guardrails & Templates Included
 
-## Deterministic CLI Tools
+- **QA Guard Hook ([`hooks/qa_guard.py`](hooks/qa_guard.py)):** Blocks force-pushes targeting `main`/`master` regardless of flag order, stops bulk `git add .` / `-A` when untracked `.env` or raw `.har` files exist, flags hardcoded secrets, and catches fixed sleeps / `.only()` on stop.
+- **Day-1 Starters ([`templates/`](templates)):** Lockfile-pinned Playwright TypeScript template (`package-lock.json` + `tsconfig.json`), pytest API starter, and GitHub Actions gate workflows.
+- **Zero-Dependency MCP Server ([`mcp/servers/qa-toolbox-mcp/`](mcp/servers/qa-toolbox-mcp/README.md)):** Exposes HAR sanitization, report clustering, diff-risk analysis, edge-case input generation, and SQLite flake tracking over stdio JSON-RPC.
 
-All scripts run with standard Python 3.10+ and zero third-party dependencies:
+---
+
+## Contributing & Verification
+
+Direct pushes to `main` are blocked by branch ruleset checks; open a PR after running local verification:
 
 ```bash
-# Scaffold a new contributor skill + trigger evals in one command
-python3 tools/new-skill mobile-appium
-
-# Sanitize a browser .har capture before attaching it to Jira/GitHub
-python3 tools/har-sanitizer --in capture.har --out capture.sanitized.har --inspect
-
-# Summarize a JUnit XML or Playwright JSON report and cluster identical errors
-python3 tools/report-summary --input test-results/results.json --markdown
-
-# Analyze uncommitted git diff for auth/billing/migration risk & test anti-patterns
-python3 tools/qa-diff-risk --repo .
-
-# Validate SKILL.md compliance, run trigger/quality evals, and verify local health
-python3 tools/validate-skills skills
-python3 tools/eval-skills
-python3 tools/qa-doctor --target .
+python3 -m unittest discover -s tests -v
+ruff check tools hooks tests mcp bin examples
+cd examples/saucedemo-playwright && npm ci && npm run typecheck && npm test
+cd ../../examples/restful-booker-api && python3 -m unittest discover -s tests -v
 ```
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Direct pushes to `main` are blocked; please fork, run the local checks above, and open a Pull Request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
