@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "qa-toolbox": {
+      "command": "python3",
+      "args": ["__QA_REPO_PATH__/mcp/servers/qa-toolbox-mcp/server.py"]
+    },
+    "github": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "ghcr.io/github/github-mcp-server"
+      ],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+      }
+    },
+    "postgres-readonly": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres",
+        "${QA_READONLY_DATABASE_URL}"
+      ]
+    }
+  }
+}

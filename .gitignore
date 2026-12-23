@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Playwright
+node_modules/
+playwright-report/
+test-results/
+blob-report/
+.auth/
+
+# Secrets & local configs
+.env
+.env.*
+!.env.example
+*.local.json
+mcp_config.local.json
+
+# Captured artifacts that may contain sensitive data
+*.har
+*.trace.zip
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp

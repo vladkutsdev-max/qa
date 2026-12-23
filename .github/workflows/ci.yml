@@ -1,0 +1,44 @@
+name: QA Toolkit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python unit and MCP stdio integration tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Validate Agent Skills spec compliance
+        run: ./tools/validate-skills skills
+
+      - name: Validate JSON presets and package configs
+        run: |
+          python3 -c '
+          import json, pathlib
+          for path in [*pathlib.Path("mcp").rglob("*.json"), *pathlib.Path("templates").rglob("*.json")]:
+              json.loads(path.read_text(encoding="utf-8"))
+              print("OK:", path)
+          '
+
+      - name: Shell syntax check & installer smoke test
+        run: |
+          bash -n bin/install.sh
+          ./bin/install.sh --list
+          TMP_DIR="$(mktemp -d)"
+          ./bin/install.sh --skills all --template playwright-ts --mcp web-qa --agents-md --target "$TMP_DIR"
+          test -f "$TMP_DIR/.agents/skills/playwright-e2e/SKILL.md"
+          test -f "$TMP_DIR/playwright.config.ts"
+          test -f "$TMP_DIR/.mcp.json"
+          test -f "$TMP_DIR/AGENTS.md"
+          rm -rf "$TMP_DIR"
