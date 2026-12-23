@@ -1,0 +1,17 @@
+{
+  "name": "QA Engineering Toolkit",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": ".."
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-playwright.playwright"
+      ]
+    }
+  },
+  "postCreateCommand": "python3 tools/qa-doctor --target . && python3 -m unittest discover -s tests"
+}

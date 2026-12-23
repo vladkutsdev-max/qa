@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QAContractDiffOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["breaking", "breaking_count", "non_breaking_count", "breaking_changes", "non_breaking_changes", "summary"],
+  "properties": {
+    "breaking": { "type": "boolean" },
+    "breaking_count": { "type": "integer", "minimum": 0 },
+    "non_breaking_count": { "type": "integer", "minimum": 0 },
+    "breaking_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "location", "message"],
+        "properties": {
+          "rule": { "type": "string" },
+          "location": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "non_breaking_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "location", "message"],
+        "properties": {
+          "rule": { "type": "string" },
+          "location": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string" }
+  }
+}

@@ -1,4 +1,5 @@
 {
+  "schema_version": "1.0",
   "name": "api-qa",
   "description": "Backend API contract audit, Pytest/Schemathesis starter, and API MCP bundle",
   "skills": [

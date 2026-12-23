@@ -1,0 +1,17 @@
+{
+  "files_changed": 3,
+  "overall_risk": "LOW",
+  "app_files_changed": [
+    "src/flask/sansio/scaffold.py"
+  ],
+  "test_files_changed": [
+    "tests/test_basic.py"
+  ],
+  "missing_test_changes": false,
+  "high_risk_areas": [],
+  "test_antipatterns": [],
+  "secret_alerts": [],
+  "recommended_skills": [
+    "pr-test-review"
+  ]
+}

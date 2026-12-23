@@ -162,9 +162,11 @@ class TestMcpAndInstaller(unittest.TestCase):
             REPO_ROOT / "mcp_config.json",
             *(REPO_ROOT / ".agents").rglob("*.json"),
             *(REPO_ROOT / ".claude-plugin").rglob("*.json"),
+            *(REPO_ROOT / ".devcontainer").rglob("*.json"),
             *(REPO_ROOT / "evals").rglob("*.json"),
             *(REPO_ROOT / "mcp").rglob("*.json"),
             *(REPO_ROOT / "packs").rglob("*.json"),
+            *(REPO_ROOT / "schemas").rglob("*.json"),
             *(REPO_ROOT / "templates").rglob("*.json"),
         ]
         self.assertGreater(len(json_files), 0)

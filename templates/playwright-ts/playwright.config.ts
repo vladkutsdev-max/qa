@@ -8,6 +8,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 4 : undefined,
+  expect: {
+    // Bound visual diff noise from subpixel font antialiasing while catching real layout shifts
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' },
+    toMatchSnapshot: { maxDiffPixelRatio: 0.01 },
+  },
   reporter: [
     ['list'],
     ['html', { open: 'never' }],

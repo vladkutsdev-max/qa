@@ -1,4 +1,5 @@
 {
+  "schema_version": "1.0",
   "name": "security-qa",
   "description": "RBAC/IDOR, input boundary, secret hygiene, and API security review pack",
   "skills": [

@@ -36,9 +36,9 @@ jobs:
       - name: Run QA Doctor diagnostics
         run: python tools/qa-doctor --target .
 
-      - name: Validate JSON manifests, packs, hooks, evals, and presets
+      - name: Validate JSON manifests, packs, hooks, schemas, evals, and presets
         run: |
-          python -c "import json, pathlib; files = [pathlib.Path(p) for p in ('plugin.json','hooks.json','mcp_config.json')]; [files.extend(pathlib.Path(d).rglob('*.json')) for d in ('.agents','.claude-plugin','evals','mcp','packs','templates')]; [json.loads(f.read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON files')"
+          python -c "import json, pathlib; files = [pathlib.Path(p) for p in ('plugin.json','hooks.json','mcp_config.json')]; [files.extend(pathlib.Path(d).rglob('*.json')) for d in ('.agents','.claude-plugin','.devcontainer','evals','mcp','packs','schemas','templates')]; [json.loads(f.read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON files')"
 
       - name: Test cross-platform Python installer (--auto & --pack)
         shell: bash
@@ -92,10 +92,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Ruff lint checks
+      - name: Run Ruff lint, Python coverage (>=80%), and mutation checks
         run: |
-          python -m pip install --no-cache-dir "ruff==0.9.9"
+          python -m pip install --no-cache-dir "ruff==0.9.9" "coverage==7.6.12"
           ruff check tools hooks tests mcp bin examples
+          coverage run --source=tools/qa_toolbox,hooks -m unittest discover -s tests
+          coverage report --omit="tools/qa_toolbox/cli.py" --fail-under=80
+          python tools/qa-mutation-check
 
       - uses: actions/setup-node@v4
         with:

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QAReportSummaryOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "total", "passed", "failed", "flaky", "skipped", "duration_ms", "failure_clusters", "slowest_tests"],
+  "properties": {
+    "format": { "type": "string", "enum": ["junit-xml", "playwright-json"] },
+    "total": { "type": "integer", "minimum": 0 },
+    "passed": { "type": "integer", "minimum": 0 },
+    "failed": { "type": "integer", "minimum": 0 },
+    "flaky": { "type": "integer", "minimum": 0 },
+    "skipped": { "type": "integer", "minimum": 0 },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "failure_clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["signature", "count", "tests"],
+        "properties": {
+          "signature": { "type": "string" },
+          "count": { "type": "integer", "minimum": 1 },
+          "tests": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "slowest_tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "duration_ms"],
+        "properties": {
+          "name": { "type": "string" },
+          "status": { "type": "string" },
+          "duration_ms": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

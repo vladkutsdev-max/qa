@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 _VECTORS: dict[str, list[dict[str, Any]]] = {
@@ -64,6 +65,62 @@ _VECTORS: dict[str, list[dict[str, Any]]] = {
 }
 
 VALID_CATEGORIES = tuple(sorted(_VECTORS.keys()))
+
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
+_SAFE_DOMAINS = frozenset({"example.com", "example.org", "example.net", "example.test", "invalid", "localhost", "test"})
+_PHONE_RE = re.compile(r"\b(?:\+1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
+_SSN_RE = re.compile(r"\b(\d{3})-(\d{2})-(\d{4})\b")
+_CARD_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
+_SAFE_CARD_PREFIXES = ("424242", "400000", "411111", "555555", "378282", "371449")
+
+
+def _luhn_valid(digits: str) -> bool:
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        n = int(ch)
+        if idx % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return len(digits) >= 13 and total % 10 == 0
+
+
+def _walk_strings(node: Any, path: str = "$") -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    if isinstance(node, str):
+        found.append((path, node))
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            found.extend(_walk_strings(v, f"{path}.{k}"))
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            found.extend(_walk_strings(item, f"{path}[{idx}]"))
+    return found
+
+
+def audit_synthetic_payload(payload: Any) -> dict[str, Any]:
+    """Verify fixture payloads contain zero real-looking emails, phones, SSNs, or live PANs."""
+    violations: list[dict[str, str]] = []
+    for loc, text in _walk_strings(payload):
+        for m in _EMAIL_RE.finditer(text):
+            domain = m.group(1).lower()
+            if domain not in _SAFE_DOMAINS and not any(domain.endswith(f".{d}") for d in _SAFE_DOMAINS):
+                violations.append({"path": loc, "rule": "non_synthetic_email", "detail": f"Domain '{domain}' is not RFC-reserved"})
+        for m in _PHONE_RE.finditer(text):
+            digits = re.sub(r"\D", "", m.group(0))[-10:]
+            if (digits[3:7] < "5550" or digits[3:7] > "5559") and not digits.startswith(("000", "555")):
+                violations.append({"path": loc, "rule": "non_reserved_phone", "detail": "Use 555-0100..555-0199 reserved range"})
+        for m in _SSN_RE.finditer(text):
+            area = m.group(1)
+            if area not in {"000", "666"} and not area.startswith("9"):
+                violations.append({"path": loc, "rule": "real_looking_ssn", "detail": "Use 000/666/9xx reserved SSN prefixes"})
+        for m in _CARD_RE.finditer(text):
+            digits = re.sub(r"\D", "", m.group(0))
+            if 13 <= len(digits) <= 16 and not digits.startswith(_SAFE_CARD_PREFIXES) and _luhn_valid(digits):
+                violations.append({"path": loc, "rule": "luhn_valid_non_test_card", "detail": "Use known test card prefix (e.g., 424242)"})
+
+    return {"clean": len(violations) == 0, "violations_count": len(violations), "violations": violations}
 
 
 def generate_edge_cases(category: str = "all") -> dict[str, Any]:
