@@ -199,7 +199,7 @@ def _parse_playwright_records(path: Path) -> tuple[str, list[dict[str, Any]], fl
         _walk_pw_suite(suite, [], records)
 
     stats = data.get("stats") or {}
-    total_duration_ms = float(stats["duration"]) if isinstance(stats.get("duration"), (int, float)) else None
+    total_duration_ms = float(stats["duration"]) if isinstance(stats.get("duration"), int | float) else None
     return "playwright-json", records, total_duration_ms
 
 
