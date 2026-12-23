@@ -23,6 +23,7 @@ mcp_config.local.json
 # Captured artifacts that may contain sensitive data
 *.har
 *.trace.zip
+.qa-history.db*
 
 # OS / Editors
 .DS_Store

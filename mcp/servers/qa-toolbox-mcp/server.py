@@ -15,8 +15,11 @@ sys.path.insert(0, str(_REPO_ROOT / "tools"))
 from qa_toolbox import (  # noqa: E402
     VALID_CATEGORIES,
     __version__,
+    analyze_git_diff_risk,
     generate_edge_cases,
     inspect_har,
+    query_flake_history,
+    record_test_run,
     sanitize_har,
     summarize_report,
     validate_skills_dir,
@@ -158,6 +161,78 @@ TOOLS: list[dict[str, Any]] = [
             "idempotentHint": True,
         },
     },
+    {
+        "name": "analyze_git_diff_risk",
+        "description": (
+            "Classify a git diff or raw patch by QA risk domain (auth, payments, migrations, APIs), "
+            "detect missing test changes, hardcoded secrets, and test anti-patterns (waitForTimeout, .only)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "diff_text": {
+                    "type": "string",
+                    "description": "Optional raw unified diff text.",
+                },
+                "repo_path": {
+                    "type": "string",
+                    "description": "Path to local git repository when diff_text is omitted.",
+                },
+                "base_ref": {
+                    "type": "string",
+                    "description": "Git ref to diff against (default: HEAD).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+        },
+    },
+    {
+        "name": "track_flaky_tests",
+        "description": (
+            "Record JUnit XML or Playwright JSON runs into SQLite history and classify tests as "
+            "NEW_REGRESSION, CHRONIC_FLAKE, PERSISTENT_FAILURE, or STABLE."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "report_path": {
+                    "type": "string",
+                    "description": "Optional report path to ingest before querying history.",
+                },
+                "db_path": {
+                    "type": "string",
+                    "description": "Path to SQLite history database (default: .qa-history.db).",
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Optional git branch label for ingested run.",
+                },
+                "commit_sha": {
+                    "type": "string",
+                    "description": "Optional commit SHA label for ingested run.",
+                },
+                "min_runs": {
+                    "type": "integer",
+                    "description": "Minimum run count to include in classification (default: 2).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of test records returned (default: 25).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+        },
+    },
 ]
 
 
@@ -223,6 +298,31 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "validate_agent_skills":
         skills_dir = arguments.get("skills_dir") or str(_REPO_ROOT / "skills")
         return validate_skills_dir(skills_dir)
+
+    if name == "analyze_git_diff_risk":
+        return analyze_git_diff_risk(
+            diff_text=arguments.get("diff_text"),
+            repo_path=arguments.get("repo_path"),
+            base_ref=str(arguments.get("base_ref", "HEAD")),
+        )
+
+    if name == "track_flaky_tests":
+        db_path = str(arguments.get("db_path") or ".qa-history.db")
+        ingested = None
+        report_path = arguments.get("report_path")
+        if isinstance(report_path, str) and report_path.strip():
+            ingested = record_test_run(
+                report_path=report_path,
+                db_path=db_path,
+                branch=str(arguments.get("branch", "")),
+                commit_sha=str(arguments.get("commit_sha", "")),
+            )
+        history = query_flake_history(
+            db_path=db_path,
+            min_runs=int(arguments.get("min_runs", 2)),
+            limit=int(arguments.get("limit", 25)),
+        )
+        return {"ingested": ingested, "history": history}
 
     raise KeyError(f"Unknown tool: {name}")
 

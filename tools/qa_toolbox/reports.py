@@ -80,7 +80,7 @@ def _build_summary(
     }
 
 
-def _parse_junit_xml(path: Path) -> dict[str, Any]:
+def _parse_junit_records(path: Path) -> tuple[str, list[dict[str, Any]], float | None]:
     tree = ET.parse(path)
     root = tree.getroot()
 
@@ -128,7 +128,7 @@ def _parse_junit_xml(path: Path) -> dict[str, Any]:
             else:
                 records.append({"name": full_name, "status": "passed", "duration_ms": duration_ms, "error": ""})
 
-    return _build_summary("junit-xml", records, suite_duration_ms if has_suite_time else None)
+    return "junit-xml", records, (suite_duration_ms if has_suite_time else None)
 
 
 def _walk_pw_suite(suite: dict[str, Any], prefix: list[str], records: list[dict[str, Any]]) -> None:
@@ -171,7 +171,6 @@ def _walk_pw_suite(suite: dict[str, Any], prefix: list[str], records: list[dict[
                         break
                 err_msg = last_err
             else:
-                # Fallback based on last result status
                 last_status = str((results[-1] if results else {}).get("status", "passed")).lower()
                 status = "failed" if last_status in {"failed", "timedOut", "interrupted"} else last_status
                 if status not in {"passed", "failed", "skipped", "flaky"}:
@@ -191,7 +190,7 @@ def _walk_pw_suite(suite: dict[str, Any], prefix: list[str], records: list[dict[
         _walk_pw_suite(child, next_prefix, records)
 
 
-def _parse_playwright_json(path: Path) -> dict[str, Any]:
+def _parse_playwright_records(path: Path) -> tuple[str, list[dict[str, Any]], float | None]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or "suites" not in data:
         raise ValueError("Unsupported JSON report format: expected Playwright JSON with top-level 'suites'.")
@@ -202,11 +201,13 @@ def _parse_playwright_json(path: Path) -> dict[str, Any]:
 
     stats = data.get("stats") or {}
     total_duration_ms = float(stats["duration"]) if isinstance(stats.get("duration"), (int, float)) else None
-    return _build_summary("playwright-json", records, total_duration_ms)
+    return "playwright-json", records, total_duration_ms
 
 
-def summarize_report(file_path: str | Path, format_hint: str | None = None) -> dict[str, Any]:
-    """Summarize a JUnit XML or Playwright JSON test report and cluster failures."""
+def parse_report_records(
+    file_path: str | Path, format_hint: str | None = None
+) -> tuple[str, list[dict[str, Any]], float | None]:
+    """Parse raw test outcome records from a JUnit XML or Playwright JSON report."""
     path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError(f"Report file not found: {path}")
@@ -223,10 +224,16 @@ def summarize_report(file_path: str | Path, format_hint: str | None = None) -> d
             fmt = "junit" if raw_head.startswith("<") else "playwright"
 
     if fmt in {"junit", "junit-xml", "xml"}:
-        return _parse_junit_xml(path)
+        return _parse_junit_records(path)
     if fmt in {"playwright", "playwright-json", "json"}:
-        return _parse_playwright_json(path)
+        return _parse_playwright_records(path)
     raise ValueError(f"Unsupported report format hint '{format_hint}'. Use 'junit' or 'playwright'.")
+
+
+def summarize_report(file_path: str | Path, format_hint: str | None = None) -> dict[str, Any]:
+    """Summarize a JUnit XML or Playwright JSON test report and cluster failures."""
+    fmt, records, total_duration_ms = parse_report_records(file_path, format_hint=format_hint)
+    return _build_summary(fmt, records, total_duration_ms)
 
 
 def format_markdown_summary(summary: dict[str, Any]) -> str:

@@ -1,0 +1,74 @@
+{
+  "cases": [
+    {
+      "id": "req-review-prd",
+      "prompt": "Review this Jira user story and PRD before implementation starts to find missing acceptance criteria and edge cases.",
+      "expected_skill": "requirements-review"
+    },
+    {
+      "id": "req-review-backlog",
+      "prompt": "Refine this feature spec and surface ambiguities around permissions, retries, and boundary states.",
+      "expected_skill": "requirements-review"
+    },
+    {
+      "id": "pr-review-diff",
+      "prompt": "Audit this pull request diff for test coverage gaps, race conditions, and flaky test anti-patterns before merge.",
+      "expected_skill": "pr-test-review"
+    },
+    {
+      "id": "pr-review-release-risk",
+      "prompt": "Check my branch PR changes for missing negative tests and migration risks.",
+      "expected_skill": "pr-test-review"
+    },
+    {
+      "id": "bug-report-har",
+      "prompt": "Turn these raw QA notes, console errors, and HAR capture into a developer-ready bug report for Jira.",
+      "expected_skill": "bug-report-writer"
+    },
+    {
+      "id": "bug-report-repro",
+      "prompt": "Log a defect with minimal reproduction steps and severity from this stack trace.",
+      "expected_skill": "bug-report-writer"
+    },
+    {
+      "id": "api-audit-openapi",
+      "prompt": "Audit this OpenAPI swagger spec for contract drift, IDOR authorization gaps, pagination bugs, and missing 4xx validation.",
+      "expected_skill": "api-contract-audit"
+    },
+    {
+      "id": "api-audit-graphql",
+      "prompt": "Review our REST API endpoints and schema for error-handling inconsistencies.",
+      "expected_skill": "api-contract-audit"
+    },
+    {
+      "id": "pw-e2e-write",
+      "prompt": "Write and refactor Playwright TypeScript end-to-end tests using accessibility-first locators, isolated fixtures, and no fixed sleeps.",
+      "expected_skill": "playwright-e2e"
+    },
+    {
+      "id": "pw-e2e-pom",
+      "prompt": "Review our Playwright UI specs and Page Objects for resilient selectors.",
+      "expected_skill": "playwright-e2e"
+    },
+    {
+      "id": "flake-triage-ci",
+      "prompt": "Diagnose why this automated test passes locally and fails intermittently in CI to stabilize the flaky test suite.",
+      "expected_skill": "flaky-test-triage"
+    },
+    {
+      "id": "flake-triage-timing",
+      "prompt": "Investigate intermittent CI flakiness caused by timing races and shared state pollution.",
+      "expected_skill": "flaky-test-triage"
+    },
+    {
+      "id": "onboarding-new-repo",
+      "prompt": "Bootstrap QA in this new codebase by discovering the tech stack, test runners, auth flows, and generating a Playwright seed spec.",
+      "expected_skill": "repo-qa-onboarding"
+    },
+    {
+      "id": "onboarding-day1",
+      "prompt": "I just joined this project; map the existing test runners, CI gates, and API schemas into a QA context file.",
+      "expected_skill": "repo-qa-onboarding"
+    }
+  ]
+}

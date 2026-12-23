@@ -1,0 +1,25 @@
+{
+  "qa-secret-and-har-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|Bash|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/qa_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "qa-test-antipattern-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/qa_guard.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

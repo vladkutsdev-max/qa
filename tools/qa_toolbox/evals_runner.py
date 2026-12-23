@@ -1,0 +1,138 @@
+"""Deterministic skill trigger-routing and quality-fixture evaluation runner."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from .diff_risk import analyze_git_diff_risk
+from .skills_lint import parse_frontmatter
+
+_WORD_RE = re.compile(r"[a-z0-9]{2,}")
+_STOPWORDS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "this",
+        "that",
+        "from",
+        "into",
+        "when",
+        "use",
+        "are",
+        "our",
+        "your",
+        "new",
+        "how",
+    }
+)
+
+
+def _tokenize(text: str) -> set[str]:
+    tokens = set(_WORD_RE.findall(text.lower())) - _STOPWORDS
+    # Include simple stems for plural/ing/ed forms so routing behaves cleanly without NLP libs
+    expanded: set[str] = set(tokens)
+    for tok in tokens:
+        if len(tok) > 4 and tok.endswith("s"):
+            expanded.add(tok[:-1])
+        if len(tok) > 5 and tok.endswith("ing"):
+            expanded.add(tok[:-3])
+        if len(tok) > 4 and tok.endswith("ed"):
+            expanded.add(tok[:-2])
+    return expanded
+
+
+def _score_prompt_against_skill(prompt: str, skill_name: str, description: str) -> float:
+    prompt_tokens = _tokenize(prompt)
+    name_tokens = _tokenize(skill_name.replace("-", " "))
+    desc_tokens = _tokenize(description)
+
+    name_overlap = len(prompt_tokens & name_tokens) * 2.5
+    desc_overlap = len(prompt_tokens & desc_tokens)
+    exact_phrase = 3.0 if skill_name.replace("-", " ") in prompt.lower() else 0.0
+    return name_overlap + desc_overlap + exact_phrase
+
+
+def run_skill_evals(qa_root: str | Path) -> dict[str, Any]:
+    """Run deterministic trigger-routing and seeded quality-fixture evaluations."""
+    root = Path(qa_root).resolve()
+    skills_dir = root / "skills"
+    evals_dir = root / "evals"
+
+    # Load all skill metadata (name + description only, matching progressive disclosure)
+    skills_meta: dict[str, str] = {}
+    for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        skill_md = sdir / "SKILL.md"
+        fm, _ = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+        skills_meta[str(fm["name"])] = str(fm["description"])
+
+    trigger_data = json.loads((evals_dir / "trigger_evals.json").read_text(encoding="utf-8"))
+    cases = trigger_data.get("cases", [])
+
+    covered_skills = {c["expected_skill"] for c in cases}
+    missing_coverage = sorted(set(skills_meta.keys()) - covered_skills)
+
+    trigger_results: list[dict[str, Any]] = []
+    for case in cases:
+        prompt = case["prompt"]
+        expected = case["expected_skill"]
+        scores = {
+            sname: _score_prompt_against_skill(prompt, sname, sdesc)
+            for sname, sdesc in skills_meta.items()
+        }
+        ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+        predicted = ranked[0][0] if ranked else ""
+        passed = predicted == expected
+        trigger_results.append(
+            {
+                "id": case["id"],
+                "expected": expected,
+                "predicted": predicted,
+                "passed": passed,
+                "top_scores": ranked[:3],
+            }
+        )
+
+    # Quality fixture rubric check
+    quality_dir = evals_dir / "quality_evals"
+    rubric = json.loads((quality_dir / "pr_review_rubric.json").read_text(encoding="utf-8"))
+    diff_text = (quality_dir / rubric["diff_file"]).read_text(encoding="utf-8")
+    diff_analysis = analyze_git_diff_risk(diff_text=diff_text)
+
+    actual_tags = {tag for area in diff_analysis["high_risk_areas"] for tag in area["tags"]}
+    actual_rules = {ap["rule"] for ap in diff_analysis["test_antipatterns"]}
+
+    quality_checks = {
+        "overall_risk_match": diff_analysis["overall_risk"] == rubric["expected_overall_risk"],
+        "tags_match": set(rubric["expected_tags"]).issubset(actual_tags),
+        "antipatterns_match": set(rubric["expected_antipattern_rules"]).issubset(actual_rules),
+        "recommended_skills_match": set(rubric["expected_recommended_skills"]).issubset(
+            set(diff_analysis["recommended_skills"])
+        ),
+    }
+
+    triggers_passed = sum(1 for r in trigger_results if r["passed"])
+    all_ok = (
+        not missing_coverage
+        and triggers_passed == len(trigger_results)
+        and all(quality_checks.values())
+    )
+
+    return {
+        "ok": all_ok,
+        "skills_count": len(skills_meta),
+        "missing_trigger_coverage": missing_coverage,
+        "trigger_evals": {
+            "passed": triggers_passed,
+            "total": len(trigger_results),
+            "results": trigger_results,
+        },
+        "quality_evals": {
+            "passed": all(quality_checks.values()),
+            "checks": quality_checks,
+        },
+    }

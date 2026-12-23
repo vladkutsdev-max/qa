@@ -1,0 +1,25 @@
+diff --git a/src/routes/billing/refund.ts b/src/routes/billing/refund.ts
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/routes/billing/refund.ts
+@@ -0,0 +1,10 @@
++export async function postRefund(req, res) {
++  const { invoiceId, amount } = req.body;
++  await issueRefund(invoiceId, amount);
++  return res.status(200).json({ refunded: true });
++}
+diff --git a/tests/e2e/refund.spec.ts b/tests/e2e/refund.spec.ts
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/tests/e2e/refund.spec.ts
+@@ -0,0 +1,8 @@
++import { test, expect } from '@playwright/test';
++
++test.only('issues refund', async ({ page }) => {
++  await page.goto('/billing');
++  await page.waitForTimeout(3000);
++  await page.locator('//div[@class="btn"]/span').click();
++  await expect(page.getByText('Refunded')).toBeVisible();
++});

@@ -11,6 +11,8 @@ A zero-dependency Python 3 stdio **Model Context Protocol (MCP)** server exposin
 | `inspect_har_errors` | Surface 4xx/5xx responses, slow endpoints, mixed content, and potential leaks | Yes |
 | `generate_edge_case_inputs` | Deterministic boundary/negative test vectors (`strings`, `unicode`, `dates`, `numbers`, `emails`, `urls`, `files`) | Yes |
 | `validate_agent_skills` | Lint `SKILL.md` directories against the Agent Skills specification | Yes |
+| `analyze_git_diff_risk` | Map a git diff to QA risk domains (auth, billing, migrations), flag missing tests & anti-patterns | Yes |
+| `track_flaky_tests` | Persist JUnit/Playwright runs in SQLite and classify `NEW_REGRESSION` vs `CHRONIC_FLAKE` | Updates `.qa-history.db` |
 
 ## Registration Example
 

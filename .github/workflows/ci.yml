@@ -16,29 +16,43 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Python unit and MCP stdio integration tests
+      - name: Run Python unit, hook, eval, and MCP stdio integration tests
         run: python3 -m unittest discover -s tests -v
 
       - name: Validate Agent Skills spec compliance
         run: ./tools/validate-skills skills
 
-      - name: Validate JSON presets and package configs
+      - name: Run deterministic skill trigger and quality evals
+        run: ./tools/eval-skills
+
+      - name: Run QA Doctor diagnostics
+        run: ./tools/qa-doctor --target .
+
+      - name: Validate JSON manifests, hooks, evals, and presets
         run: |
           python3 -c '
           import json, pathlib
-          for path in [*pathlib.Path("mcp").rglob("*.json"), *pathlib.Path("templates").rglob("*.json")]:
+          roots = ["plugin.json", "hooks.json", "mcp_config.json"]
+          files = [pathlib.Path(p) for p in roots]
+          for d in (".agents", ".claude-plugin", "evals", "mcp", "templates"):
+              files.extend(pathlib.Path(d).rglob("*.json"))
+          for path in files:
               json.loads(path.read_text(encoding="utf-8"))
               print("OK:", path)
           '
 
-      - name: Shell syntax check & installer smoke test
+      - name: Shell syntax check & --auto installer smoke test
         run: |
           bash -n bin/install.sh
           ./bin/install.sh --list
           TMP_DIR="$(mktemp -d)"
-          ./bin/install.sh --skills all --template playwright-ts --mcp web-qa --agents-md --target "$TMP_DIR"
-          test -f "$TMP_DIR/.agents/skills/playwright-e2e/SKILL.md"
-          test -f "$TMP_DIR/playwright.config.ts"
+          printf '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@playwright/test":"1.56.0"}}\n' > "$TMP_DIR/package.json"
+          ./bin/install.sh --auto --agent all --target "$TMP_DIR"
+          test -f "$TMP_DIR/.agents/skills/repo-qa-onboarding/SKILL.md"
+          test -L "$TMP_DIR/.claude/skills/playwright-e2e"
+          test -f "$TMP_DIR/.agents/hooks.json"
+          test -x "$TMP_DIR/.agents/hooks/qa_guard.py"
           test -f "$TMP_DIR/.mcp.json"
           test -f "$TMP_DIR/AGENTS.md"
+          test -L "$TMP_DIR/CLAUDE.md"
           rm -rf "$TMP_DIR"

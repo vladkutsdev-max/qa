@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Analyze a git diff or patch file for QA risk domains and test anti-patterns."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.diff_risk import analyze_git_diff_risk  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Analyze git diff for QA risk domains, missing test changes, and anti-patterns."
+    )
+    parser.add_argument("--repo", default=".", help="Path to git repository (default: current directory)")
+    parser.add_argument("--base", default="HEAD", help="Git ref to diff against (default: HEAD)")
+    parser.add_argument("--diff-file", help="Optional unified diff file instead of running git diff")
+    parser.add_argument("--json", action="store_true", help="Print JSON output")
+    args = parser.parse_args(argv)
+
+    diff_text = Path(args.diff_file).read_text(encoding="utf-8") if args.diff_file else None
+    report = analyze_git_diff_risk(diff_text=diff_text, repo_path=args.repo if diff_text is None else None, base_ref=args.base)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"Overall QA Risk: {report['overall_risk']} | Files Changed: {report['files_changed']}")
+        print(f"App files: {len(report['app_files_changed'])} | Test files: {len(report['test_files_changed'])}")
+        if report["missing_test_changes"]:
+            print("WARNING: Application files changed without corresponding test changes.")
+        for area in report["high_risk_areas"]:
+            print(f"  - [{area['severity']}] {area['file']} ({', '.join(area['tags'])})")
+        for ap in report["test_antipatterns"]:
+            print(f"  - [ANTIPATTERN:{ap['rule']}] {ap['file']}:{ap['line']} — {ap['message']}")
+        for sec in report["secret_alerts"]:
+            print(f"  - [SECRET:{sec['type']}] {sec['file']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

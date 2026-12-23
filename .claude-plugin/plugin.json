@@ -1,0 +1,12 @@
+{
+  "name": "qa-toolkit",
+  "version": "0.2.0",
+  "description": "Reusable Senior QA Engineering toolkit: Agent Skills, Playwright/API templates, deterministic guardrails, and qa-toolbox-mcp.",
+  "author": {
+    "name": "vladkutsdev-max",
+    "url": "https://github.com/vladkutsdev-max"
+  },
+  "repository": "https://github.com/vladkutsdev-max/qa",
+  "license": "MIT",
+  "skills": "./skills/"
+}

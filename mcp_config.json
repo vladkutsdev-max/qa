@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "qa-toolbox": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec python3 \"${PLUGIN_ROOT:-.}/mcp/servers/qa-toolbox-mcp/server.py\""
+      ]
+    }
+  }
+}

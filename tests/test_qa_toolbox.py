@@ -11,16 +11,25 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
+sys.path.insert(0, str(REPO_ROOT / "hooks"))
 
+from qa_guard import process_hook_event  # noqa: E402
 from qa_toolbox import (  # noqa: E402
     VALID_CATEGORIES,
+    analyze_git_diff_risk,
+    detect_project_profile,
     format_markdown_summary,
     generate_edge_cases,
     inspect_har,
+    query_flake_history,
+    record_test_run,
+    run_doctor,
     sanitize_har,
+    scan_test_antipatterns,
     summarize_report,
     validate_skills_dir,
 )
+from qa_toolbox.evals_runner import run_skill_evals  # noqa: E402
 
 SAMPLE_JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
 
@@ -335,6 +344,8 @@ class TestMcpStdioServer(unittest.TestCase):
                 "inspect_har_errors",
                 "generate_edge_case_inputs",
                 "validate_agent_skills",
+                "analyze_git_diff_risk",
+                "track_flaky_tests",
             },
         )
 
@@ -351,10 +362,184 @@ class TestMcpStdioServer(unittest.TestCase):
         self.assertEqual(by_id[7]["error"]["code"], -32601)
         self.assertEqual(by_id[None]["error"]["code"], -32700)
 
+    def test_mcp_new_tools_and_plugin_wrapper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_path = Path(tmp) / "run.xml"
+            xml_path.write_text(
+                '<testsuite tests="1" time="0.5"><testcase name="test_checkout" time="0.5"/></testsuite>',
+                encoding="utf-8",
+            )
+            db_path = Path(tmp) / "history.db"
+            reqs = [
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "analyze_git_diff_risk",
+                        "arguments": {
+                            "diff_text": (
+                                "diff --git a/src/auth/login.ts b/src/auth/login.ts\n"
+                                "+++ b/src/auth/login.ts\n"
+                                "+export const ok = true;\n"
+                            )
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "track_flaky_tests",
+                        "arguments": {
+                            "report_path": str(xml_path),
+                            "db_path": str(db_path),
+                            "min_runs": 1,
+                        },
+                    },
+                },
+            ]
+            # Test launching via mcp_config.json shell wrapper with PLUGIN_ROOT unset from REPO_ROOT
+            mcp_cfg = json.loads((REPO_ROOT / "mcp_config.json").read_text(encoding="utf-8"))
+            cmd_info = mcp_cfg["mcpServers"]["qa-toolbox"]
+            proc = subprocess.run(
+                [cmd_info["command"], *cmd_info["args"]],
+                cwd=str(REPO_ROOT),
+                input="\n".join(json.dumps(r) for r in reqs) + "\n",
+                text=True,
+                capture_output=True,
+                timeout=15,
+                check=True,
+            )
+            resps = [json.loads(line) for line in proc.stdout.strip().splitlines()]
+            diff_out = json.loads(resps[0]["result"]["content"][0]["text"])
+            self.assertEqual(diff_out["overall_risk"], "CRITICAL")
+            self.assertTrue(diff_out["missing_test_changes"])
+
+            flake_out = json.loads(resps[1]["result"]["content"][0]["text"])
+            self.assertEqual(flake_out["ingested"]["records_ingested"], 1)
+            self.assertEqual(flake_out["history"]["tests"][0]["classification"], "STABLE")
+
+
+class TestDiffRiskFlakesHooksAndEvals(unittest.TestCase):
+    def test_diff_risk_and_antipattern_scanning(self) -> None:
+        sample = """
+        test('good', async ({ page }) => {
+          await expect(page.getByRole('button')).toBeVisible();
+        });
+        test.skip('broken feature');
+        test.skip('known issue JIRA-402');
+        await page.waitForTimeout(500);
+        """
+        findings = scan_test_antipatterns(sample, file_path="tests/demo.spec.ts")
+        rules = {f["rule"] for f in findings}
+        self.assertEqual(rules, {"untracked_skip", "fixed_sleep"})
+        self.assertEqual(len(findings), 2)
+
+        diff = (REPO_ROOT / "evals" / "quality_evals" / "buggy_pr_sample.diff").read_text(encoding="utf-8")
+        analysis = analyze_git_diff_risk(diff_text=diff)
+        self.assertEqual(analysis["overall_risk"], "CRITICAL")
+        self.assertEqual(analysis["test_files_changed"], ["tests/e2e/refund.spec.ts"])
+        self.assertFalse(analysis["missing_test_changes"])
+
+    def test_flake_tracker_classifies_regression_vs_chronic_flake(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "flakes.db"
+            r1 = Path(tmp) / "r1.xml"
+            r2 = Path(tmp) / "r2.xml"
+            r3 = Path(tmp) / "r3.xml"
+
+            r1.write_text(
+                '<testsuite tests="3"><testcase name="t_reg"/><testcase name="t_flake"/>'
+                '<testcase name="t_ok"/></testsuite>',
+                encoding="utf-8",
+            )
+            r2.write_text(
+                '<testsuite tests="3"><testcase name="t_reg"/>'
+                '<testcase name="t_flake"><failure message="timeout"/></testcase>'
+                '<testcase name="t_ok"/></testsuite>',
+                encoding="utf-8",
+            )
+            r3.write_text(
+                '<testsuite tests="3">'
+                '<testcase name="t_reg"><failure message="500 error"/></testcase>'
+                '<testcase name="t_flake"/>'
+                '<testcase name="t_ok"/></testsuite>',
+                encoding="utf-8",
+            )
+
+            record_test_run(r1, db_path=db, commit_sha="aaa")
+            record_test_run(r2, db_path=db, commit_sha="bbb")
+            record_test_run(r3, db_path=db, commit_sha="ccc")
+
+            hist = query_flake_history(db_path=db, min_runs=3)
+            by_name = {t["test_name"]: t for t in hist["tests"]}
+            self.assertEqual(by_name["t_reg"]["classification"], "NEW_REGRESSION")
+            self.assertEqual(by_name["t_flake"]["classification"], "CHRONIC_FLAKE")
+            self.assertEqual(by_name["t_ok"]["classification"], "STABLE")
+
+    def test_qa_guard_hooks_pretool_and_stop(self) -> None:
+        deny_har = process_hook_event(
+            {
+                "hookEventName": "PreToolUse",
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "git add prod.har"}},
+            }
+        )
+        self.assertEqual(deny_har["decision"], "deny")
+
+        allow_sanitized = process_hook_event(
+            {
+                "hookEventName": "PreToolUse",
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "git add prod.sanitized.har"}},
+            }
+        )
+        self.assertEqual(allow_sanitized["decision"], "allow")
+
+        deny_key = process_hook_event(
+            {
+                "hookEventName": "PreToolUse",
+                "toolCall": {
+                    "name": "write_to_file",
+                    "args": {
+                        "TargetFile": "/tmp/foo.ts",
+                        "CodeContent": "const k = '-----BEGIN RSA PRIVATE KEY-----';",
+                    },
+                },
+            }
+        )
+        self.assertEqual(deny_key["decision"], "deny")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", tmp], check=True, capture_output=True)
+            tests_dir = Path(tmp) / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "bad.spec.ts").write_text("await page.waitForTimeout(1000);\n", encoding="utf-8")
+
+            stop_block = process_hook_event({"hookEventName": "Stop", "cwd": tmp, "continuationActive": False})
+            self.assertEqual(stop_block["decision"], "continue")
+
+            stop_once = process_hook_event({"hookEventName": "Stop", "cwd": tmp, "continuationActive": True})
+            self.assertEqual(stop_once, {})
+
+    def test_skill_evals_and_doctor(self) -> None:
+        eval_report = run_skill_evals(REPO_ROOT)
+        self.assertTrue(eval_report["ok"], f"Eval failures: {eval_report}")
+        self.assertEqual(eval_report["skills_count"], 7)
+
+        doc_report = run_doctor(REPO_ROOT, target_dir=REPO_ROOT)
+        self.assertTrue(doc_report["ok"], f"Doctor failed: {doc_report}")
+
 
 class TestRepoConfigsAndInstaller(unittest.TestCase):
     def test_all_json_files_valid(self) -> None:
         json_files = [
+            REPO_ROOT / "plugin.json",
+            REPO_ROOT / "hooks.json",
+            REPO_ROOT / "mcp_config.json",
+            *(REPO_ROOT / ".agents").rglob("*.json"),
+            *(REPO_ROOT / ".claude-plugin").rglob("*.json"),
+            *(REPO_ROOT / "evals").rglob("*.json"),
             *(REPO_ROOT / "mcp").rglob("*.json"),
             *(REPO_ROOT / "templates").rglob("*.json"),
         ]
@@ -362,9 +547,10 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
         for path in json_files:
             json.loads(path.read_text(encoding="utf-8"))
 
-    def test_installer_copy_and_symlink_modes(self) -> None:
+    def test_auto_detect_and_installer_modes(self) -> None:
         installer = REPO_ROOT / "bin" / "install.sh"
         with tempfile.TemporaryDirectory() as tmp:
+            # 1. Explicit copy mode
             copy_target = Path(tmp) / "app-copy"
             subprocess.run(
                 [
@@ -376,6 +562,7 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
                     "--mcp",
                     "web-qa",
                     "--agents-md",
+                    "--hooks",
                     "--target",
                     str(copy_target),
                 ],
@@ -387,32 +574,38 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             self.assertTrue((copy_target / ".agents" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
             self.assertTrue((copy_target / "playwright.config.ts").is_file())
             self.assertTrue((copy_target / "AGENTS.md").is_file())
+            self.assertTrue((copy_target / ".agents" / "hooks.json").is_file())
+            self.assertTrue((copy_target / ".agents" / "hooks" / "qa_guard.py").is_file())
             mcp_cfg = (copy_target / ".mcp.json").read_text(encoding="utf-8")
             self.assertNotIn("__QA_REPO_PATH__", mcp_cfg)
             self.assertIn(str(REPO_ROOT), mcp_cfg)
             json.loads(mcp_cfg)
 
-            link_target = Path(tmp) / "app-link"
+            # 2. --auto + --agent all cross-tool wiring
+            auto_target = Path(tmp) / "app-auto"
+            auto_target.mkdir()
+            (auto_target / "package.json").write_text(
+                json.dumps({"dependencies": {"react": "19.0.0"}, "devDependencies": {"@playwright/test": "1.56.0"}}),
+                encoding="utf-8",
+            )
+            profile = detect_project_profile(auto_target)
+            self.assertEqual(profile["recommended_mcp_preset"], "cli-first")
+            self.assertIn("playwright-e2e", profile["recommended_skills"])
+
             subprocess.run(
-                [
-                    str(installer),
-                    "--skills",
-                    "all",
-                    "--agent",
-                    "claude",
-                    "--template",
-                    "github-actions",
-                    "--symlink",
-                    "--target",
-                    str(link_target),
-                ],
+                [str(installer), "--auto", "--agent", "all", "--target", str(auto_target)],
                 check=True,
                 capture_output=True,
                 text=True,
             )
-            linked_skill = link_target / ".claude" / "skills" / "bug-report-writer"
-            self.assertTrue(linked_skill.is_symlink())
-            self.assertTrue((link_target / ".github" / "workflows" / "qa-pr-gate.yml").is_file())
+            self.assertTrue((auto_target / ".agents" / "skills" / "repo-qa-onboarding" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e").is_symlink())
+            self.assertTrue((auto_target / ".cursor" / "skills" / "playwright-e2e").is_symlink())
+            self.assertTrue((auto_target / ".github" / "skills" / "playwright-e2e").is_symlink())
+            self.assertTrue((auto_target / ".codex" / "skills" / "playwright-e2e").is_symlink())
+            self.assertTrue((auto_target / "CLAUDE.md").is_symlink())
+            self.assertTrue((auto_target / ".github" / "copilot-instructions.md").is_symlink())
+            self.assertTrue((auto_target / ".github" / "workflows" / "qa-pr-gate.yml").is_file())
 
     def test_cli_entrypoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -466,7 +659,36 @@ class TestRepoConfigsAndInstaller(unittest.TestCase):
             )
             self.assertTrue(json.loads(val_proc.stdout)["valid"])
 
+            eval_proc = subprocess.run(
+                [str(REPO_ROOT / "tools" / "eval-skills"), "--json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertTrue(json.loads(eval_proc.stdout)["ok"])
+
+            doc_proc = subprocess.run(
+                [str(REPO_ROOT / "tools" / "qa-doctor"), "--target", str(REPO_ROOT), "--json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertTrue(json.loads(doc_proc.stdout)["ok"])
+
+            disc_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "skills" / "repo-qa-onboarding" / "scripts" / "discover_repo.py"),
+                    str(REPO_ROOT),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("recommended_skills", json.loads(disc_proc.stdout))
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

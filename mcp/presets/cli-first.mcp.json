@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "qa-toolbox": {
+      "command": "python3",
+      "args": ["__QA_REPO_PATH__/mcp/servers/qa-toolbox-mcp/server.py"]
+    }
+  }
+}
