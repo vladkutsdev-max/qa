@@ -1,4 +1,5 @@
 {
+  "schema_version": "1.0",
   "name": "web-qa",
   "description": "Web frontend E2E, onboarding, PR review, and flaky test stabilization bundle",
   "skills": [

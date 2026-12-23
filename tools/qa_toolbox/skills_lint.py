@@ -162,3 +162,24 @@ def validate_skills_dir(skills_root: str | Path) -> dict[str, Any]:
         "errors": all_errors,
         "results": results,
     }
+
+
+def validate_manifest_schemas(qa_root: str | Path) -> dict[str, Any]:
+    """Verify plugin.json and packs/*.json carry a supported schema_version ('1.0')."""
+    import json
+
+    root = Path(qa_root)
+    targets = [root / "plugin.json", *sorted((root / "packs").glob("*.json"))]
+    errors: list[str] = []
+    checked = 0
+
+    for path in targets:
+        if not path.is_file():
+            continue
+        checked += 1
+        data = json.loads(path.read_text(encoding="utf-8"))
+        sv = data.get("schema_version")
+        if sv != "1.0":
+            errors.append(f"{path.name}: expected schema_version='1.0', got {sv!r}")
+
+    return {"valid": not errors and checked > 0, "manifests_checked": checked, "errors": errors}

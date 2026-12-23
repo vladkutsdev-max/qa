@@ -160,7 +160,7 @@ def analyze_git_diff_risk(
         is_test = is_test_file(fpath)
         if is_test:
             test_files_changed.append(fpath)
-        elif not fpath.endswith(".md"):
+        elif not fpath.lower().endswith((".md", ".rst", ".txt")):
             app_files_changed.append(fpath)
 
         matched_tags: list[str] = []

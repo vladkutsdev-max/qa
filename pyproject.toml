@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qa-toolbox"
-version = "1.0.0"
+version = "1.1.0"
 description = "Reusable QA skills, guard hooks, Playwright/pytest templates, MCP utilities, and real test demos."
 readme = "README.md"
 license = "MIT"

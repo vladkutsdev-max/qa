@@ -10,7 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.diff_risk import analyze_git_diff_risk  # noqa: E402
+from qa_toolbox import __version__
+from qa_toolbox.cache import run_with_cache
+from qa_toolbox.diff_risk import _load_git_diff, analyze_git_diff_risk
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,15 +22,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".", help="Path to git repository (default: current directory)")
     parser.add_argument("--base", default="HEAD", help="Git ref to diff against (default: HEAD)")
     parser.add_argument("--diff-file", help="Optional unified diff file instead of running git diff")
+    parser.add_argument("--use-cache", action="store_true", help="Cache normalized diff risk output by SHA-256")
+    parser.add_argument("--cache-dir", default=".qa-cache", help="Cache directory path (default: .qa-cache)")
     parser.add_argument("--json", action="store_true", help="Print JSON output")
     args = parser.parse_args(argv)
 
-    diff_text = Path(args.diff_file).read_text(encoding="utf-8") if args.diff_file else None
-    report = analyze_git_diff_risk(diff_text=diff_text, repo_path=args.repo if diff_text is None else None, base_ref=args.base)
+    raw_diff = (
+        Path(args.diff_file).read_text(encoding="utf-8")
+        if args.diff_file
+        else _load_git_diff(Path(args.repo), args.base)
+    )
+
+    cache_hit = False
+    if args.use_cache:
+        report, cache_hit, _ = run_with_cache(
+            raw_diff,
+            namespace="diff_risk",
+            compute_fn=lambda: analyze_git_diff_risk(diff_text=raw_diff),
+            cache_dir=args.cache_dir,
+            version=__version__,
+        )
+    else:
+        report = analyze_git_diff_risk(diff_text=raw_diff)
 
     if args.json:
         print(json.dumps(report, indent=2))
     else:
+        if cache_hit:
+            print("[CACHE HIT — saved ~1,800 tokens]")
         print(f"Overall QA Risk: {report['overall_risk']} | Files Changed: {report['files_changed']}")
         print(f"App files: {len(report['app_files_changed'])} | Test files: {len(report['test_files_changed'])}")
         if report["missing_test_changes"]:

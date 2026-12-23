@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QADiffRiskOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "files_changed",
+    "overall_risk",
+    "app_files_changed",
+    "test_files_changed",
+    "missing_test_changes",
+    "high_risk_areas",
+    "test_antipatterns",
+    "secret_alerts",
+    "recommended_skills"
+  ],
+  "properties": {
+    "files_changed": { "type": "integer", "minimum": 0 },
+    "overall_risk": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+    "app_files_changed": { "type": "array", "items": { "type": "string" } },
+    "test_files_changed": { "type": "array", "items": { "type": "string" } },
+    "missing_test_changes": { "type": "boolean" },
+    "high_risk_areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "severity", "tags"],
+        "properties": {
+          "file": { "type": "string" },
+          "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "test_antipatterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "line", "rule", "message", "snippet"],
+        "properties": {
+          "file": { "type": "string" },
+          "line": { "type": "integer", "minimum": 1 },
+          "rule": { "type": "string" },
+          "message": { "type": "string" },
+          "snippet": { "type": "string" }
+        }
+      }
+    },
+    "secret_alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "type"],
+        "properties": {
+          "file": { "type": "string" },
+          "type": { "type": "string" }
+        }
+      }
+    },
+    "recommended_skills": { "type": "array", "items": { "type": "string" } }
+  }
+}

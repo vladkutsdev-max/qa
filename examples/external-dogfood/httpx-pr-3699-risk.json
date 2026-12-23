@@ -1,0 +1,24 @@
+{
+  "files_changed": 3,
+  "overall_risk": "CRITICAL",
+  "app_files_changed": [
+    "httpx/__init__.py",
+    "httpx/_auth.py"
+  ],
+  "test_files_changed": [],
+  "missing_test_changes": true,
+  "high_risk_areas": [
+    {
+      "file": "httpx/_auth.py",
+      "severity": "CRITICAL",
+      "tags": [
+        "auth_rbac"
+      ]
+    }
+  ],
+  "test_antipatterns": [],
+  "secret_alerts": [],
+  "recommended_skills": [
+    "pr-test-review"
+  ]
+}

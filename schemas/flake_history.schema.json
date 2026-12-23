@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QAFlakeHistoryOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["db_path", "total_runs", "tests"],
+  "properties": {
+    "db_path": { "type": "string" },
+    "total_runs": { "type": "integer", "minimum": 0 },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["test_name", "runs", "passed", "failed", "flaky", "skipped", "instability_rate", "latest_status", "classification", "latest_error_signature"],
+        "properties": {
+          "test_name": { "type": "string" },
+          "runs": { "type": "integer", "minimum": 1 },
+          "passed": { "type": "integer", "minimum": 0 },
+          "failed": { "type": "integer", "minimum": 0 },
+          "flaky": { "type": "integer", "minimum": 0 },
+          "skipped": { "type": "integer", "minimum": 0 },
+          "instability_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+          "latest_status": { "type": "string" },
+          "classification": { "type": "string", "enum": ["NEW_REGRESSION", "CHRONIC_FLAKE", "PERSISTENT_FAILURE", "STABLE"] },
+          "latest_error_signature": { "type": "string" }
+        }
+      }
+    }
+  }
+}

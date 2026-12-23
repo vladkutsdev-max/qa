@@ -159,3 +159,70 @@ def query_flake_history(
         "total_runs": total_runs,
         "tests": classified[:limit],
     }
+
+
+def suggest_quarantine_actions(
+    db_path: str | Path = ".qa-history.db",
+    min_flaky_failures: int = 2,
+    consecutive_green_promote: int = 10,
+) -> dict[str, Any]:
+    """Identify tests to @quarantine vs. tests green long enough to promote back to gating CI."""
+    path = Path(db_path)
+    if not path.is_file():
+        return {"db_path": str(path), "quarantine_candidates": [], "promote_candidates": []}
+
+    with _connect(path) as conn:
+        rows = conn.execute(
+            "SELECT test_name, status, error_signature FROM test_outcomes ORDER BY run_id ASC, id ASC"
+        ).fetchall()
+
+    by_test: dict[str, list[tuple[str, str]]] = {}
+    for test_name, status, sig in rows:
+        by_test.setdefault(test_name, []).append((status, sig))
+
+    quarantine: list[dict[str, Any]] = []
+    promote: list[dict[str, Any]] = []
+
+    for name, history in sorted(by_test.items()):
+        statuses = [s for s, _ in history]
+        failures = statuses.count("failed") + statuses.count("flaky")
+        passes = statuses.count("passed")
+
+        trailing_green = 0
+        for st in reversed(statuses):
+            if st == "passed":
+                trailing_green += 1
+            else:
+                break
+
+        if failures > 0 and trailing_green >= consecutive_green_promote:
+            promote.append(
+                {
+                    "test_name": name,
+                    "action": "PROMOTE",
+                    "consecutive_passes": trailing_green,
+                    "rationale": f"Passed {trailing_green} consecutive runs after prior instability; safe to remove @quarantine.",
+                }
+            )
+        elif failures >= min_flaky_failures and passes > 0:
+            latest_sig = next((sig for st, sig in reversed(history) if st == "failed" and sig), "")
+            quarantine.append(
+                {
+                    "test_name": name,
+                    "action": "QUARANTINE",
+                    "failures": failures,
+                    "passes": passes,
+                    "latest_error_signature": latest_sig,
+                    "patch_annotation": f"Tag '{name}' with '@quarantine' and link triage ticket.",
+                    "issue_payload": {
+                        "title": f"Quarantine flaky test: {name}",
+                        "body": f"Detected {failures} intermittent failure(s) vs {passes} pass(es). Latest signature: `{latest_sig or 'n/a'}`.",
+                    },
+                }
+            )
+
+    return {
+        "db_path": str(path),
+        "quarantine_candidates": quarantine,
+        "promote_candidates": promote,
+    }

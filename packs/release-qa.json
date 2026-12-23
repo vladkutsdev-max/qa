@@ -1,4 +1,5 @@
 {
+  "schema_version": "1.0",
   "name": "release-qa",
   "description": "Release readiness, PR risk audit, defect reporting, and flaky triage pack",
   "skills": [

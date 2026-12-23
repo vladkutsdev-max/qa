@@ -22,6 +22,8 @@ def build_pr_comment(
     gate_status = "PASS"
     if failed > 0 or breaking_count > 0 or not within_budget or (diff_risk or {}).get("secret_alerts"):
         gate_status = "ACTION REQUIRED"
+    elif overall_risk == "CRITICAL" and (diff_risk or {}).get("missing_test_changes"):
+        gate_status = "REVIEW REQUIRED"
 
     lines: list[str] = [
         f"## QA Gate Summary — {gate_status}",
