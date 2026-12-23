@@ -34,9 +34,10 @@ jobs:
       - name: Run deterministic skill routing and diff heuristic checks
         run: python tools/eval-skills
 
-      - name: Run LLM golden evaluation suite & verify E2E workflow
+      - name: Run LLM golden evaluation suite, OSS benchmark, & E2E workflow
         run: |
           python tools/qa-llm-eval
+          python examples/external-dogfood/run_oss_benchmark.py
           python examples/e2e-workflow/run_workflow.py
 
       - name: Run QA Doctor diagnostics

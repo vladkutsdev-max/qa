@@ -2,14 +2,13 @@
   "schema_version": "1.0",
   "model_id": "claude-sonnet-4",
   "prompt_version": "v1.2.1-uncalibrated-experiment",
-  "execution_mode": "recorded_replay",
+  "execution_mode": "synthetic_regression_fixture",
   "ai_enabled": true,
   "cost_usd_total": 0.24,
   "avg_latency_ms": 2300,
-  "human_calibration": {
-    "human_judge_score": 0.42,
-    "llm_judge_score": 0.71,
-    "cohens_kappa": 0.38
+  "calibration_metadata": {
+    "status": "synthetic_regression_fixture",
+    "notes": "Intentional hallucination/regression fixture testing --check-regression enforcement"
   },
   "cases": {
     "CASE-01": {

@@ -2,14 +2,13 @@
   "schema_version": "1.0",
   "model_id": "claude-sonnet-4",
   "prompt_version": "v1.2.0",
-  "execution_mode": "recorded_replay",
+  "execution_mode": "synthetic_harness_fixture",
   "ai_enabled": true,
   "cost_usd_total": 0.132,
   "avg_latency_ms": 1840,
-  "human_calibration": {
-    "human_judge_score": 0.90,
-    "llm_judge_score": 0.92,
-    "cohens_kappa": 0.84
+  "calibration_metadata": {
+    "status": "synthetic_offline_fixture",
+    "notes": "Synthetic fixture exercising scoring math, 3-run Jaccard consistency, and per-skill metrics; not a live model study"
   },
   "cases": {
     "CASE-01": {

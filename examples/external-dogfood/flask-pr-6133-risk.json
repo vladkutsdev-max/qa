@@ -11,6 +11,8 @@
   "high_risk_areas": [],
   "test_antipatterns": [],
   "secret_alerts": [],
+  "blocking_findings": [],
+  "advisory_findings": [],
   "recommended_skills": [
     "pr-test-review"
   ]

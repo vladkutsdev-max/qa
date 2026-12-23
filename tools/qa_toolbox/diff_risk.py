@@ -14,16 +14,23 @@ _TEST_FILE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_AUTHOR_FP_RE = re.compile(r"(?:^|[/._-])(?:AUTHORS?(?:$|[/._-])|author(?:s?(?:$|[/._-]|[A-Z0-9])))")
+
 _RISK_RULES: list[tuple[str, str, re.Pattern[str]]] = [
     (
         "auth_rbac",
         "CRITICAL",
-        re.compile(r"(auth|login|logout|session|jwt|oauth|token|rbac|permission|acl|policy|role)", re.IGNORECASE),
+        re.compile(
+            r"(?:^|[/._-])(auth|authn|authz|authorize|authentication|login|logout|session|jwt|oauth|token|rbac|permission|acl|policy|role)s?(?=[A-Z0-9/_.-]|$)",
+            re.IGNORECASE,
+        ),
     ),
     (
         "payments_billing",
         "CRITICAL",
-        re.compile(r"(payment|billing|stripe|checkout|invoice|refund|subscription|wallet|ledger)", re.IGNORECASE),
+        re.compile(
+            r"(?:^|[/._-])(?i:payment|billing|stripe|checkout|invoice|refund|subscription|wallet|ledger)s?(?=[A-Z0-9/_.-]|$)"
+        ),
     ),
     (
         "db_migration",
@@ -33,7 +40,7 @@ _RISK_RULES: list[tuple[str, str, re.Pattern[str]]] = [
     (
         "api_contract",
         "HIGH",
-        re.compile(r"(openapi|swagger|graphql|schema\.json|/api/|routes?|controllers?|endpoints?)", re.IGNORECASE),
+        re.compile(r"(openapi|swagger|graphql|schema\.json|/api/|routes?|routing|routers?|controllers?|endpoints?)", re.IGNORECASE),
     ),
     (
         "ci_infra",
@@ -411,7 +418,8 @@ def analyze_git_diff_risk(
 
         if not is_test:
             for tag, sev, regex in _RISK_RULES:
-                if regex.search(fpath):
+                match_target = _AUTHOR_FP_RE.sub("/", fpath) if tag == "auth_rbac" else fpath
+                if regex.search(match_target):
                     matched_tags.append(tag)
                     if severity_rank[sev] > severity_rank[file_severity]:
                         file_severity = sev

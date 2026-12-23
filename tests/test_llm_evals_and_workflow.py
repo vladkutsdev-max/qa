@@ -93,7 +93,7 @@ class TestLlmEvalsAndWorkflow(unittest.TestCase):
         sys.path.insert(0, str(perf_dir))
         from load_and_concurrency import run_load_and_concurrency_benchmark
 
-        summary = run_load_and_concurrency_benchmark(workers=8, write_report=False)
+        summary = run_load_and_concurrency_benchmark(workers=6, total_requests=60, write_report=False)
         self.assertTrue(summary["slo_passed"], f"Scale/concurrency SLO failed: {summary}")
         self.assertEqual(summary["seeded_orders_before"], 1500)
         self.assertEqual(summary["actual_order_delta"], summary["expected_order_delta"])

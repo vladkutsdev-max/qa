@@ -268,11 +268,15 @@ def make_handler(db_path: Path) -> type[BaseHTTPRequestHandler]:
     return CheckoutHandler
 
 
+class _CheckoutHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+
 def start_background_server(db_path: str | Path, host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, int]:
     """Start local checkout HTTP server backed directly by db_path."""
     path = Path(db_path)
     init_db(path)
-    server = ThreadingHTTPServer((host, port), make_handler(path))
+    server = _CheckoutHTTPServer((host, port), make_handler(path))
     actual_port = int(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

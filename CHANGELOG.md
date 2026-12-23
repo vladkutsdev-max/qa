@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased] — Staged Feature Series (`day1` / `day2` / `day3`)
+
+### Tool Quality & False-Positive Fixes
+- **Fixed `AUTHORS` false positive in `diff_risk.py` (`CRITICAL auth_rbac`):** Tightened token boundary anchors after multi-PR OSS dogfooding revealed `pytest-dev/pytest#15707` (`AUTHORS`) wrongly matched unanchored `auth` rules; also added `routing`/`routers` matching so `tiangolo/fastapi#17000` detects `api_contract`.
+- **Eliminated docstring/comment false positives for Python diffs (`diff_risk.py`):** Added Python stdlib `ast` inspection checking real `.execute(f"...")` SQLi, `subprocess(..., shell=True)`, `os.system(...)`, `time.sleep(...)`, auth decorators, and billing float `round()` calls instead of matching text inside docstrings or comments.
+- **Honest residual limits documented ([`examples/external-dogfood/BENCHMARK_REPORT.md`](examples/external-dogfood/BENCHMARK_REPORT.md)):** Measured `75.0%` Precision, `75.0%` Recall, and `25.0%` Clean-PR FPR across 8 real public OSS PRs (`flask#6176` docstring edits inside `.py` files and `flask#6133` non-`route`-named `scaffold.py` remain known partial-hunk limits).
+- **CI Badge Accuracy ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Moved `verify-macos` to manual `workflow_dispatch` so 15-minute GitHub free-tier macOS queue timeouts no longer cancel and fail the `QA Toolkit CI` workflow status badge.
+
+### Added & Refactored
+- Partitioned `analyze_diff_risk()` output into explicit `blocking_findings` vs. `advisory_findings` (`schemas/diff_risk.schema.json`) with `tools/qa-diff-risk --fail-on-blocking`.
+- Exposed clean public Python library API (`from qa_toolbox import analyze_diff_risk, check_contract_diff, sanitize_har, summarize_report`).
+- Added reusable composite GitHub Action [`action.yml`](action.yml) at repository root.
+- Added per-skill Precision/Recall/F1 metrics table inside `evals/llm_evaluations/runner.py`.
+- Refocused [`README.md`](README.md) into tool-first style with two quick-start paths and explicit `Proposed Reference Framework` banners on org/ROI docs; moved interview notes to [`docs/career/INTERVIEW_NOTES.md`](docs/career/INTERVIEW_NOTES.md).
+
 ## [1.3.0] — 2026-12-23
 
 ### Added & Hardened

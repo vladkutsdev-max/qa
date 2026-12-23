@@ -50,10 +50,26 @@ Be transparent: **AI accelerated scaffolding/docs, while all constraints, guardr
 - **Why `cli-first.mcp.json` instead of dumping files/logs into prompts?** Deterministic tools (`har-sanitizer`, `diff_risk`, `contract_diff`) parse/redact at `$0.00` token cost and do not hallucinate lines.
 - **Why explicit bypass disclosures in [`../../SECURITY.md`](../../SECURITY.md)?** Regex and `shlex` parsing stop accidental force-pushes and `.har`/`.env` staging, while sandboxing and human PR gates provide the real security boundary.
 - **Why distinguish Restful-Booker's SQLite shadow ledger from `orders.db` in `examples/e2e-workflow/`?** Third-party public APIs don't expose backend tables; owning `orders.db` allows direct SQLite CRUD + 1,500-row WAL concurrency testing.
-- **Why `workflow_dispatch` on macOS CI?** Free-tier `macos-latest` runners queued >15m and caused cancelled workflow badges while Ubuntu Linux + Windows validate cross-platform stdlib behavior on every commit.
+- **Why `workflow_dispatch` on macOS CI?** Free-tier `macos-latest` runners queued >15m and got cancelled by GitHub (failing the overall workflow badge), while Ubuntu Linux + Windows verify stdlib behavior on every commit.
 
 ### B. Commercial Rollout Story (STAR Template)
 A solo repo does not prove organizational leadership by itself—pair it in interviews with one commercial STAR case:
 - **Situation & Baseline:** Team size, quantified pain point before intervention (CI flake rate, regression duration, escaped bugs).
 - **Task & Process Change:** Phased pilot rollout, how noisy checks were pruned when devs complained, and QA/Dev pairing.
 - **Result:** Measured before/after delta and concrete lesson learned.
+
+---
+
+## High-Signal Skeptical Follow-Up Answers
+
+- **"F1 `0.923` on 12 synthetic cases (`sample_runs`) — what does that prove?"**
+  - *Honest answer:* Statistically nothing about Claude vs. Gemini rankings. Confidence intervals on `N=12` (8 positive, 4 negative) are huge, and offline `sample_runs` are **synthetic fixtures** validating the Python scorer, hallucination detector, and regression gate—NOT live benchmarks. Real validation requires `--live-command` on `>= 50` real historical PRs plus blind multi-rater human review before calculating any inter-rater kappa.
+- **"`qa_guard.py` / `diff_risk.py` misses `Slack/GCP/passwords`, payment code hidden in `utils.py`, or paraphrased prompt injections?"**
+  - *Honest answer:* Yes. As [`SECURITY.md`](../../SECURITY.md) explicitly notes, regex and AST heuristics are **advisory speed bumps**, not SAST/DLP boundaries. Even after anchoring `AUTHORS`/`author_bio.py` false positives out of `auth_rbac`, unhinted logic in `utils.py` or obfuscated commands bypass static scanners—requiring container isolation, read-only DB credentials, and human PR review.
+- **"`mutation-check` `4/4` vs. real `mutmut` / `Stryker`?"**
+  - *Honest answer:* `examples/mutation-check/` injects 4 targeted high-risk domain bugs (RBAC bypass, off-by-one boundary, negative subtotal, tax truncation) to prove assertions kill common business defects without adding heavy external plugins; on real TS/Python production repos, pair CI with automated AST-level mutators (`mutmut` / `Stryker`).
+- **"1,500 SQLite rows in WAL mode vs. real production PostgreSQL?"**
+  - *Honest answer:* SQLite WAL eliminates read/write blocking and caught real single-writer contention (`p95 ~606ms -> ~420ms`), **but** it still serializes all writes on one host lock and lacks Postgres MVCC row-level locking, connection-pool starvation, deadlocks across transactions, and read-replica lag.
+- **"SauceDemo vs. chaotic production SPAs + releasing under PM pressure?"**
+  - *Honest answer:* SauceDemo has fixed data/DOM. Real SPAs break on feature-flag combinations, AB tests, and dirty shared environments—requiring ephemeral tenant seeding, API setup helpers, and contract stubs. If a medium severity bug surfaces 2 hours before release: quantify blast radius + workaround, present facts (not fear) to PM/EM, ship only with explicit owner risk sign-off and hotfix plan if impact stays localized, or hold if data corruption/auth risk exists.
+

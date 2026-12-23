@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "description": "Independent public open-source PR benchmark measuring deterministic diff_risk Precision, Recall, Clean-PR FPR, and documented blind spots.",
+  "cases": [
+    {
+      "id": "OSS-01",
+      "repo": "encode/httpx",
+      "pr": 3699,
+      "title": "Expose FunctionAuth in __all__",
+      "diff_path": "httpx-pr-3699.diff",
+      "expected_risk_min": "HIGH",
+      "is_clean_negative": false,
+      "expected_tags": ["auth_rbac"],
+      "notes": "Modifies httpx/_auth.py public surface without updating test files."
+    },
+    {
+      "id": "OSS-02",
+      "repo": "tiangolo/fastapi",
+      "pr": 17000,
+      "title": "Use common path prefixes to skip unrelated routers",
+      "diff_path": "diffs/fastapi-pr-17000.diff",
+      "expected_risk_min": "HIGH",
+      "is_clean_negative": false,
+      "expected_tags": ["api_contract"],
+      "notes": "Core routing module fastapi/routing.py change paired with unit tests."
+    },
+    {
+      "id": "OSS-03",
+      "repo": "encode/httpx",
+      "pr": 3872,
+      "title": "Fix Python version in publish.yml",
+      "diff_path": "diffs/httpx-pr-3872.diff",
+      "expected_risk_min": "MEDIUM",
+      "is_clean_negative": false,
+      "expected_tags": ["ci_infra"],
+      "notes": "Modifies .github/workflows/publish.yml release workflow."
+    },
+    {
+      "id": "OSS-04",
+      "repo": "pallets/flask",
+      "pr": 6133,
+      "title": "add app.query route decorator",
+      "diff_path": "flask-pr-6133.diff",
+      "expected_risk_min": "HIGH",
+      "is_clean_negative": false,
+      "expected_tags": ["api_contract"],
+      "notes": "Adds route decorator inside src/flask/sansio/scaffold.py (paired with tests). Tests whether path regex spots non-'route'-named API files."
+    },
+    {
+      "id": "OSS-05",
+      "repo": "encode/httpx",
+      "pr": 3834,
+      "title": "Update PR template",
+      "diff_path": "diffs/httpx-pr-3834.diff",
+      "expected_risk_min": "LOW",
+      "is_clean_negative": true,
+      "expected_tags": [],
+      "notes": "Pure Markdown template update; must stay LOW."
+    },
+    {
+      "id": "OSS-06",
+      "repo": "pallets/flask",
+      "pr": 6096,
+      "title": "Fix .partition(':') usage on potential IPv6 addresses",
+      "diff_path": "diffs/flask-pr-6096.diff",
+      "expected_risk_min": "LOW",
+      "is_clean_negative": true,
+      "expected_tags": [],
+      "notes": "Bugfix cleanly paired with targeted unit tests (no missing tests or auth/payment domain alarm expected)."
+    },
+    {
+      "id": "OSS-07",
+      "repo": "pytest-dev/pytest",
+      "pr": 15707,
+      "title": "Show source line for exceptions in later match cases",
+      "diff_path": "diffs/pytest-pr-15707.diff",
+      "expected_risk_min": "LOW",
+      "is_clean_negative": true,
+      "expected_tags": [],
+      "notes": "Core bugfix touching AUTHORS + source.py + tests; verifies AUTHORS does NOT trigger false auth_rbac alert."
+    },
+    {
+      "id": "OSS-08",
+      "repo": "pallets/flask",
+      "pr": 6176,
+      "title": "add versionchanged for ctx signature change",
+      "diff_path": "diffs/flask-pr-6176.diff",
+      "expected_risk_min": "LOW",
+      "is_clean_negative": true,
+      "expected_tags": [],
+      "notes": "Docstring-only edit inside src/flask/app.py; reveals honest limitation if diff_risk lacks docstring-context awareness."
+    }
+  ]
+}

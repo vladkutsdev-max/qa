@@ -100,6 +100,42 @@ def test_docstrings_do_not_false_positive():
         self.assertIn("blocking_findings", schema["required"])
         self.assertIn("advisory_findings", schema["required"])
 
+    def test_oss_8pr_dogfood_benchmark_and_per_skill_evals(self) -> None:
+        dogfood_dir = REPO_ROOT / "examples" / "external-dogfood"
+        sys.path.insert(0, str(dogfood_dir))
+        from run_oss_benchmark import run_oss_benchmark
+
+        bench = run_oss_benchmark(write_report=False)
+        self.assertEqual(bench["cases_total"], 8)
+        rows = {r["id"]: r for r in bench["rows"]}
+        # pytest#15707 modifies AUTHORS and must NOT trigger false auth_rbac alert
+        self.assertEqual(rows["OSS-07"]["outcome"], "TN")
+        self.assertNotIn("auth_rbac", rows["OSS-07"]["actual_tags"])
+
+        # Both snake_case and camelCase author paths must stay free of auth_rbac FPs
+        author_diff = (
+            "diff --git a/models/author_bio.py b/models/author_bio.py\n+++ b/models/author_bio.py\n+x = 1\n"
+            "diff --git a/models/authorBio.ts b/models/authorBio.ts\n+++ b/models/authorBio.ts\n+export const y = 1;\n"
+        )
+        author_res = analyze_diff_risk(diff_text=author_diff)
+        self.assertEqual(author_res["high_risk_areas"], [])
+        # fastapi#17000 router and httpx#3699 auth PRs caught as TP
+        self.assertEqual(rows["OSS-01"]["outcome"], "TP")
+        self.assertEqual(rows["OSS-02"]["outcome"], "TP")
+
+        sys.path.insert(0, str(REPO_ROOT))
+        from evals.llm_evaluations.runner import evaluate_run_data
+
+        eval_dir = REPO_ROOT / "evals" / "llm_evaluations"
+        res = evaluate_run_data(
+            json.loads((eval_dir / "golden_dataset.json").read_text(encoding="utf-8")),
+            json.loads((eval_dir / "sample_runs" / "claude_sonnet_4.json").read_text(encoding="utf-8")),
+            json.loads((eval_dir / "scoring_rubric.json").read_text(encoding="utf-8")),
+        )
+        self.assertIn("pr-test-review", res["per_skill"])
+        self.assertIn("requirements-review", res["per_skill"])
+        self.assertLess(res["per_skill"]["requirements-review"]["f1"], res["per_skill"]["pr-test-review"]["f1"])
+
 
 if __name__ == "__main__":
     unittest.main()

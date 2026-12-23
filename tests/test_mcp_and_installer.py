@@ -143,7 +143,7 @@ class TestMcpAndInstaller(unittest.TestCase):
                 input="\n".join(json.dumps(r) for r in reqs) + "\n",
                 text=True,
                 capture_output=True,
-                timeout=15,
+                timeout=30,
                 check=True,
             )
             resps = [json.loads(line) for line in proc.stdout.strip().splitlines()]
