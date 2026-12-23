@@ -17,6 +17,8 @@ QA_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(QA_ROOT / "tools"))
 
 from qa_toolbox.bootstrap import detect_project_profile, run_doctor  # noqa: E402
+from qa_toolbox.hydrator import run_ai_hydration, write_hydration_scaffolding  # noqa: E402
+from qa_toolbox.scanner import discover_project  # noqa: E402
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -141,8 +143,8 @@ def install(args: argparse.Namespace) -> int:
     mcp_preset = _validate_slug(args.mcp, "mcp preset") if args.mcp else ""
     install_agents_md = bool(args.agents_md)
     install_hooks = bool(args.hooks)
+    auto_mode = bool(args.auto or args.hydrate)
 
-    # Apply --pack manifests
     for raw_p in args.pack or []:
         for p in raw_p.split(","):
             if not p.strip():
@@ -164,11 +166,15 @@ def install(args: argparse.Namespace) -> int:
         target_path.mkdir(parents=True, exist_ok=True)
     target_abs = target_path.resolve()
 
-    if args.auto:
+    discovery_report = None
+    if auto_mode:
         if not target_abs.is_dir():
-            raise FileNotFoundError(f"--auto requires an existing target directory: {target_abs}")
+            raise FileNotFoundError(f"--auto/--hydrate requires an existing target directory: {target_abs}")
+        discovery_report = discover_project(target_abs, qa_root=QA_ROOT)
         profile = detect_project_profile(target_abs)
         print(f"[auto-detect] signals={', '.join(profile['signals']) or 'generic'}")
+        if discovery_report.uncovered_technologies:
+            print(f"[uncovered-tech] {', '.join(discovery_report.uncovered_technologies)}")
         if not skills:
             skills = list(profile["recommended_skills"])
         if not mcp_preset:
@@ -179,7 +185,7 @@ def install(args: argparse.Namespace) -> int:
         install_hooks = True
 
     if (
-        not args.auto
+        not auto_mode
         and not skills
         and not templates
         and not mcp_preset
@@ -187,7 +193,7 @@ def install(args: argparse.Namespace) -> int:
         and not install_hooks
         and not args.playwright_agents
     ):
-        print("Nothing to install. Pass --auto, --pack, --skills, --template, --mcp, --hooks, or --list.")
+        print("Nothing to install. Pass --auto, --hydrate, --pack, --skills, --template, --mcp, --hooks, or --list.")
         return 1
 
     skills = list(dict.fromkeys(skills))
@@ -316,7 +322,22 @@ def install(args: argparse.Namespace) -> int:
                 dest_hooks_json.write_text(hooks_text, encoding="utf-8")
                 shutil.copy2(QA_ROOT / "hooks" / "qa_guard.py", dest_guard)
 
-    # 6. Optional Playwright native Test Agents initialization
+    # 6. Project discovery, tailored project MCP server, and AI hydration
+    if auto_mode and discovery_report is not None and not args.dry_run:
+        if args.hydrate:
+            hyd_res = run_ai_hydration(
+                target_abs,
+                discovery_report,
+                QA_ROOT,
+                cli=args.cli,
+                ai_cmd=args.ai_cmd,
+            )
+            print(f"[hydrate] status={hyd_res['status']} project_mcp={hyd_res['artifacts']['project_mcp']}")
+        else:
+            paths = write_hydration_scaffolding(target_abs, discovery_report, QA_ROOT)
+            print(f"[scaffold] discovery={paths['discovery']} project_mcp={paths['project_mcp']}")
+
+    # 7. Optional Playwright native Test Agents initialization
     if args.playwright_agents:
         dest_rules = target_abs / ".agents" / "playwright-healer-rules.md"
         _copy_or_symlink(
@@ -343,7 +364,15 @@ def main(argv: list[str] | None = None) -> int:
         description="Cross-platform installer for reusable QA skills, packs, templates, hooks, and MCP configs."
     )
     parser.add_argument("--list", action="store_true", help="List skills, packs, templates, and MCP presets")
-    parser.add_argument("--auto", action="store_true", help="Auto-detect target repo stack and install matching setup")
+    parser.add_argument("--auto", action="store_true", help="Auto-detect target repo stack, install setup & project MCP")
+    parser.add_argument("--hydrate", action="store_true", help="Run --auto plus AI codebase hydration & skill synthesis")
+    parser.add_argument(
+        "--cli",
+        default="auto",
+        choices=["auto", "claude", "codex", "gemini", "copilot", "prompt-only"],
+        help="AI CLI for --hydrate (default: auto)",
+    )
+    parser.add_argument("--ai-cmd", default="", help="Custom AI CLI command for --hydrate")
     parser.add_argument("--doctor", action="store_true", help="Run QA toolkit & workspace hygiene checks")
     parser.add_argument("--pack", action="append", help="Install domain pack(s) from packs/ (repeatable or CSV)")
     parser.add_argument("--skills", default="", help="Comma-separated skill names or 'all'")

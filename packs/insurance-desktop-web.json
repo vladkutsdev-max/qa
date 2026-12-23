@@ -1,0 +1,16 @@
+{
+  "name": "insurance-desktop-web",
+  "description": "Hybrid Desktop + Web portal insurance claims and underwriting QA pack",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "playwright-e2e",
+    "desktop-web-portal-qa"
+  ],
+  "templates": ["playwright-ts", "github-actions"],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

@@ -1,0 +1,15 @@
+{
+  "skill": "desktop-web-portal-qa",
+  "cases": [
+    {
+      "id": "desktop-web-insurance",
+      "prompt": "Test our insurance desktop application and web portal parity for claims and policy underwriting workflows.",
+      "expected_skill": "desktop-web-portal-qa"
+    },
+    {
+      "id": "desktop-web-flaui",
+      "prompt": "Verify cross-surface optimistic locking and desktop UI selectors between WPF client and web portal.",
+      "expected_skill": "desktop-web-portal-qa"
+    }
+  ]
+}

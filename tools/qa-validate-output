@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Validate agent JSON outputs against strict Pydantic v2 QA schemas or export JSON Schemas."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from pydantic import ValidationError
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.schemas import SCHEMA_REGISTRY  # noqa: E402
+from qa_toolbox.telemetry import start_qa_span  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate or export Pydantic v2 QA schemas.")
+    parser.add_argument("--list-schemas", action="store_true", help="List available Pydantic schema names")
+    parser.add_argument("--json-schema", default="", help="Print JSON Schema for the given model name")
+    parser.add_argument("--schema", default="", help="Schema name to validate --input against")
+    parser.add_argument("--input", default="", help="JSON file path (or '-' for stdin) to validate")
+    args = parser.parse_args(argv)
+
+    if args.list_schemas:
+        for name in sorted(SCHEMA_REGISTRY):
+            print(name)
+        return 0
+
+    if args.json_schema:
+        model = SCHEMA_REGISTRY.get(args.json_schema)
+        if model is None:
+            print(f"Error: unknown schema '{args.json_schema}'", file=sys.stderr)
+            return 2
+        print(json.dumps(model.model_json_schema(), indent=2))
+        return 0
+
+    if not args.schema or not args.input:
+        parser.print_help()
+        return 2
+
+    model = SCHEMA_REGISTRY.get(args.schema)
+    if model is None:
+        print(f"Error: unknown schema '{args.schema}'", file=sys.stderr)
+        return 2
+
+    raw_text = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8")
+
+    with start_qa_span("qa.pydantic.validate", attributes={"qa.schema": args.schema}) as span:
+        try:
+            parsed = json.loads(raw_text)
+            validated = model.model_validate(parsed)
+        except (json.JSONDecodeError, ValidationError) as exc:
+            span["attributes"]["qa.pydantic_valid"] = False
+            print(json.dumps({"valid": False, "schema": args.schema, "error": str(exc)}, indent=2))
+            return 1
+
+        span["attributes"]["qa.pydantic_valid"] = True
+        print(json.dumps({"valid": True, "schema": args.schema, "data": validated.model_dump()}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

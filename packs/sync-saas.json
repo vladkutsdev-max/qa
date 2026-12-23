@@ -1,0 +1,16 @@
+{
+  "name": "sync-saas",
+  "description": "Distributed sync SaaS, webhook idempotency, out-of-order events, and DLQ recovery pack",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "api-contract-audit",
+    "sync-saas-qa"
+  ],
+  "templates": ["api-pytest", "github-actions"],
+  "mcp_preset": "api-qa",
+  "hooks": true,
+  "agents_md": true
+}

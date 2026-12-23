@@ -24,6 +24,8 @@ mcp_config.local.json
 *.har
 *.trace.zip
 .qa-history.db*
+.agents/telemetry/
+.agents/traceability.db*
 
 # OS / Editors
 .DS_Store

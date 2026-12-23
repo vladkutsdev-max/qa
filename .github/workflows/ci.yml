@@ -24,7 +24,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Python unit, hook, eval, and MCP stdio integration tests
+      - name: Install Python package dependencies (Pydantic v2 + OpenTelemetry)
+        run: python -m pip install --upgrade pip && pip install -e ".[otel]"
+
+      - name: Run Python unit, domain, Pydantic, OTel, hook, eval, and MCP stdio tests
         run: python -m unittest discover -s tests -v
 
       - name: Validate Agent Skills spec compliance
@@ -40,17 +43,21 @@ jobs:
         run: |
           python -c "import json, pathlib; files = [pathlib.Path(p) for p in ('plugin.json','hooks.json','mcp_config.json')]; [files.extend(pathlib.Path(d).rglob('*.json')) for d in ('.agents','.claude-plugin','evals','mcp','packs','templates')]; [json.loads(f.read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON files')"
 
-      - name: Test cross-platform Python installer (--auto & --pack)
+      - name: Test cross-platform Python installer (--auto, --hydrate & --pack)
         shell: bash
         run: |
           python bin/install.py --list
           TMP_DIR="$(mktemp -d)"
-          printf '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@playwright/test":"1.56.0"}}\n' > "$TMP_DIR/package.json"
-          python bin/install.py --auto --agent all --target "$TMP_DIR"
-          test -f "$TMP_DIR/.agents/skills/repo-qa-onboarding/SKILL.md"
+          printf '{"dependencies":{"@angular/core":"19.0.0"},"devDependencies":{"@playwright/test":"1.56.0"}}\n' > "$TMP_DIR/package.json"
+          printf 'export class BookingSeatLockService {}\n' > "$TMP_DIR/booking_seat_lock.ts"
+          python bin/install.py --hydrate --cli prompt-only --agent all --target "$TMP_DIR"
+          test -f "$TMP_DIR/.agents/discovery.json"
+          test -f "$TMP_DIR/.agents/qa-context.md"
+          test -f "$TMP_DIR/.agents/hydration-prompt.md"
+          test -f "$TMP_DIR/.agents/mcp/project_mcp.py"
+          test -f "$TMP_DIR/.agents/skills/booking-concurrency-qa/SKILL.md"
           test -f "$TMP_DIR/.claude/skills/playwright-e2e/SKILL.md"
           test -f "$TMP_DIR/.agents/hooks.json"
-          test -f "$TMP_DIR/.agents/hooks/qa_guard.py"
           test -f "$TMP_DIR/.mcp.json"
           test -f "$TMP_DIR/AGENTS.md"
           test -f "$TMP_DIR/CLAUDE.md"

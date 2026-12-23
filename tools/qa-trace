@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Record or query requirement-to-test traceability links with OpenTelemetry spans."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.telemetry import query_traceability, record_traceability  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Record or query QA requirement traceability links.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    rec = sub.add_parser("record", help="Record a traceability link")
+    rec.add_argument("--db", default=".agents/traceability.db")
+    rec.add_argument("--req", required=True, help="Requirement or ticket ID (e.g., PROJ-101)")
+    rec.add_argument("--risk", default="general", help="Risk domain")
+    rec.add_argument("--skill", default="", help="Skill used")
+    rec.add_argument("--cli", default="", help="Agent CLI used")
+    rec.add_argument("--artifact", default="", help="Artifact or test file path")
+    rec.add_argument("--tests", default="", help="Comma-separated test IDs")
+    rec.add_argument("--status", default="planned", choices=["planned", "passed", "failed", "flaky", "blocked"])
+    rec.add_argument("--defects", default="", help="Comma-separated defect IDs")
+    rec.add_argument("--trace-id", default="", help="Optional OTel trace_id")
+
+    qry = sub.add_parser("query", help="Query traceability links")
+    qry.add_argument("--db", default=".agents/traceability.db")
+    qry.add_argument("--req", default="", help="Filter by requirement ID")
+    qry.add_argument("--limit", type=int, default=50)
+
+    args = parser.parse_args(argv)
+    if args.cmd == "record":
+        res = record_traceability(
+            {
+                "trace_id": args.trace_id,
+                "requirement_id": args.req,
+                "risk_domain": args.risk,
+                "skill_used": args.skill,
+                "agent_cli": args.cli,
+                "artifact_path": args.artifact,
+                "test_ids": [t.strip() for t in args.tests.split(",") if t.strip()],
+                "execution_status": args.status,
+                "defect_ids": [d.strip() for d in args.defects.split(",") if d.strip()],
+            },
+            db_path=args.db,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    res = query_traceability(db_path=args.db, requirement_id=args.req or None, limit=args.limit)
+    print(json.dumps(res, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

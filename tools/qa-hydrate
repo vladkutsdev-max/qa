@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Scan a target project, generate project MCP + hydration prompt, and apply AI hydration bundles."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.hydrator import apply_hydration_bundle, run_ai_hydration  # noqa: E402
+from qa_toolbox.scanner import discover_project  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Deep-scan a product repository, generate project MCP tools, and hydrate QA context/skills."
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    run_p = sub.add_parser("run", help="Scan target repo, generate project MCP, and run/prepare AI hydration")
+    run_p.add_argument("--target", default=".", help="Target product repository directory")
+    run_p.add_argument(
+        "--cli",
+        default="auto",
+        choices=["auto", "claude", "codex", "gemini", "copilot", "prompt-only"],
+        help="AI coding CLI to invoke for codebase analysis (default: auto)",
+    )
+    run_p.add_argument("--ai-cmd", default="", help="Optional custom command receiving hydration-prompt.md on stdin")
+    run_p.add_argument("--json", action="store_true", help="Output structured JSON result")
+
+    app_p = sub.add_parser("apply", help="Validate and apply a HydrationBundle JSON file into target repo")
+    app_p.add_argument("--target", default=".", help="Target product repository directory")
+    app_p.add_argument("--bundle", required=True, help="Path to HydrationBundle JSON file")
+    app_p.add_argument("--json", action="store_true", help="Output structured JSON result")
+
+    args = parser.parse_args(argv)
+    qa_root = Path(__file__).resolve().parents[1]
+
+    if args.cmd == "run":
+        discovery = discover_project(args.target, qa_root=qa_root)
+        res = run_ai_hydration(args.target, discovery, qa_root, cli=args.cli, ai_cmd=args.ai_cmd)
+        if args.json:
+            print(json.dumps({"discovery": discovery.model_dump(), **res}, indent=2))
+        else:
+            print(f"Hydration status: {res['status']} (cli={res['cli_used']})")
+            print(f"Generated project MCP: {res['artifacts']['project_mcp']}")
+            print(f"Hydration brief:       {res['artifacts']['hydration_prompt']}")
+            if res.get("next_step"):
+                print(f"Next: {res['next_step']}")
+        return 0
+
+    bundle_data = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+    applied = apply_hydration_bundle(args.target, bundle_data)
+    if args.json:
+        print(json.dumps(applied, indent=2))
+    else:
+        print(f"Hydrated {applied['qa_context_path']} | synthesized_skills={applied['synthesized_skills']} | trace_id={applied['trace_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

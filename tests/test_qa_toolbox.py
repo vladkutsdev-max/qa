@@ -348,6 +348,8 @@ class TestMcpStdioServer(unittest.TestCase):
                 "validate_agent_skills",
                 "analyze_git_diff_risk",
                 "track_flaky_tests",
+                "validate_qa_output",
+                "record_traceability_link",
             },
         )
 
@@ -528,7 +530,7 @@ class TestDiffRiskFlakesHooksAndEvals(unittest.TestCase):
     def test_skill_evals_and_doctor(self) -> None:
         eval_report = run_skill_evals(REPO_ROOT)
         self.assertTrue(eval_report["ok"], f"Eval failures: {eval_report}")
-        self.assertEqual(eval_report["skills_count"], 7)
+        self.assertEqual(eval_report["skills_count"], 13)
 
         doc_report = run_doctor(REPO_ROOT, target_dir=REPO_ROOT)
         self.assertTrue(doc_report["ok"], f"Doctor failed: {doc_report}")

@@ -1,0 +1,17 @@
+{
+  "name": "ecommerce-magento",
+  "description": "Magento 2 / Adobe Commerce storefront, GraphQL/webapi, inventory & checkout QA pack",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "playwright-e2e",
+    "api-contract-audit",
+    "ecommerce-magento-qa"
+  ],
+  "templates": ["playwright-ts", "github-actions"],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

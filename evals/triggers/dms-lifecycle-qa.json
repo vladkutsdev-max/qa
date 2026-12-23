@@ -1,0 +1,15 @@
+{
+  "skill": "dms-lifecycle-qa",
+  "cases": [
+    {
+      "id": "dms-repair-order",
+      "prompt": "Test our auto-repair DMS site managing full customer lifecycle from VIN check-in and estimate approval to parts inventory and invoicing.",
+      "expected_skill": "dms-lifecycle-qa"
+    },
+    {
+      "id": "dms-bay-technician",
+      "prompt": "Verify service advisor, technician, and parts counter state transitions on dealership repair orders.",
+      "expected_skill": "dms-lifecycle-qa"
+    }
+  ]
+}

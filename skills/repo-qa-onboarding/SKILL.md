@@ -7,33 +7,27 @@ description: >-
 license: MIT
 metadata:
   author: vladkutsdev-max
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Repository QA Onboarding
 
-Quickly map an unfamiliar codebase into an actionable QA profile so both humans and AI agents know exact test commands, auth setup, and highest-risk flows from Day 1.
+Quickly map an unfamiliar codebase into a Pydantic-validated QA profile, hydrated context, missing domain skills, and a tailored project MCP server on Day 1.
 
 ## Workflow
 
-1. **Run Deterministic Stack Discovery**
-   - Execute [discover_repo.py](scripts/discover_repo.py) against the repository root:
+1. **Run Deterministic Stack & Domain Discovery**
+   - Execute [discover_repo.py](scripts/discover_repo.py) (or `python3 tools/qa-hydrate run --target .`):
      ```bash
      python3 scripts/discover_repo.py .
      ```
-   - Inspect detected languages, frameworks, OpenAPI/GraphQL schemas, existing test suites, and CI workflows.
+   - Inspect detected languages, frameworks, domain verticals (`healthcare-pii`, `sync-saas`, `insurance-desktop-web`, `dms-autorepair`, `ecommerce-magento`, `booking-spa`), compliance/PII signals, and `uncovered_technologies`.
 
-2. **Identify Critical Assets & Auth Mechanics**
-   - Locate route definitions, authentication middleware, payment/webhook handlers, and database migrations.
-   - Check how local/CI test accounts and fixtures are seeded (never store real passwords or tokens in docs or specs).
+2. **Hydrate Placeholders & Synthesize Missing Skills (`HydrationBundle`)**
+   - Read auth middleware, route/controller definitions, DB models, state transitions, and test configs.
+   - Produce a JSON payload validating against the `HydrationBundle` Pydantic schema (`python3 tools/qa-validate-output --json-schema HydrationBundle`), replacing all `{{...}}` placeholders in `.agents/qa-context.md` and installed skills.
+   - For every technology in `uncovered_technologies`, include a `synthesized_skills` entry and apply via `python3 tools/qa-hydrate apply --target . --bundle <file.json>`.
 
-3. **Generate `.agents/qa-context.md`**
-   - Write a concise (< 100 lines) project QA cheat sheet summarizing:
-     - Fast smoke command vs full regression command
-     - Local URL/ports and required test env vars (pointing to `.env.example`)
-     - Auth/seeding entrypoints
-     - Top 5 high-risk user/API flows
-
-4. **Bootstrap Playwright Test Agents (If Web UI Exists)**
-   - Recommend running `npx playwright init-agents --loop=<client>` (for `vscode`, `claude`, `codex`, or `opencode`).
-   - Create or verify a runnable `tests/seed.spec.ts` that reaches an authenticated landing state cleanly without fixed sleeps, paired with `agents/playwright-healer-rules.md`.
+3. **Verify Project MCP & Traceability**
+   - Confirm `.agents/mcp/project_mcp.py` and `.mcp.json` expose project routes, smoke runners, synthetic PII-safe fixtures, and OpenTelemetry traceability (`.agents/traceability.db` + `.agents/telemetry/traces.jsonl`).
+   - If a web UI exists, create or verify a runnable `tests/seed.spec.ts` paired with `agents/playwright-healer-rules.md`.

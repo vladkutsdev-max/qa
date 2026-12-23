@@ -1,6 +1,6 @@
 # `qa-toolbox-mcp`
 
-A zero-dependency Python 3 stdio **Model Context Protocol (MCP)** server exposing deterministic QA tools backed by [`tools/qa_toolbox/`](../../../tools/qa_toolbox/).
+A stdio **Model Context Protocol (MCP)** server exposing 9 deterministic QA tools backed by [`tools/qa_toolbox/`](../../../tools/qa_toolbox/), returning `structuredContent` and emitting OpenTelemetry spans.
 
 ## Exposed Tools
 
@@ -13,6 +13,8 @@ A zero-dependency Python 3 stdio **Model Context Protocol (MCP)** server exposin
 | `validate_agent_skills` | Lint `SKILL.md` directories against the Agent Skills specification | Yes |
 | `analyze_git_diff_risk` | Map a git diff to QA risk domains (auth, billing, migrations), flag missing tests & anti-patterns | Yes |
 | `track_flaky_tests` | Persist JUnit/Playwright runs in SQLite and classify `NEW_REGRESSION` vs `CHRONIC_FLAKE` | Updates `.qa-history.db` |
+| `validate_qa_output` | Validate any agent JSON output against strict Pydantic v2 QA schemas | Yes |
+| `record_traceability_link` | Record/query requirement-to-test traceability links in SQLite with OTel `trace_id` | Updates `.agents/traceability.db` |
 
 ## Registration Example
 
@@ -27,14 +29,4 @@ Add to your client's MCP config (replace `/path/to/qa` with your local clone pat
     }
   }
 }
-```
-
-## Quick Manual Smoke Test
-
-```bash
-printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"0.1"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  | python3 mcp/servers/qa-toolbox-mcp/server.py
 ```

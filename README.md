@@ -1,100 +1,92 @@
-# Reusable QA Engineering Toolkit
+# Universal QA Engineering Toolkit (v2)
 
-A modular, open-source Quality Engineering toolkit designed to drop into any software project in seconds across **Linux, macOS, and Windows**. It combines **zero-clone Agent Skills (`SKILL.md`)**, **plugin packaging (`plugin.json`, `.claude-plugin/`)**, **deterministic guardrail hooks (`hooks.json`)**, **domain packs (`packs/`)**, **a 7-tool zero-dependency QA MCP server**, **cross-platform auto-detect bootstrapping (`bin/install.py`)**, **modular skill evals (`evals/triggers/`)**, **day-1 starter templates**, and **senior QA playbooks**.
+A modular, open-source Quality Engineering engine designed to drop into **any software project** across **Linux, macOS, and Windows**—from **Healthcare PII/HIPAA portals** and **Sync SaaS backends** to **Desktop + Web Insurance suites**, **Auto-Repair DMS lifecycles**, **Magento 2 e-commerce**, and **Angular/React ticket booking SPAs**.
+
+It combines **deep multi-domain codebase discovery**, **AI placeholder hydration & missing-skill synthesis**, **auto-generated per-project MCP servers**, **strict Pydantic v2 agent output schemas**, **OpenTelemetry tracing + requirement traceability**, **deterministic guardrail hooks**, and **modular Agent Skills (`SKILL.md`)**.
 
 ## Repository Structure
 
 ```text
 qa/
-├── AGENTS.md                  # Single source of truth for QA engineering rules
-├── CONTRIBUTING.md            # Contributor guide for adding skills, packs, templates & tools
-├── plugin.json                # Antigravity / Gemini native plugin manifest
-├── .claude-plugin/            # Claude Code plugin manifest
-├── hooks.json & hooks/        # Deterministic PreToolUse & Stop QA guardrails
-├── mcp_config.json            # Default plugin MCP config for qa-toolbox-mcp
-├── skills/                    # Open-standard SKILL.md workflows (agentskills.io)
-│   ├── repo-qa-onboarding/    # Day-1 stack discovery -> qa-context.md & seed.spec.ts
-│   ├── requirements-review/   # Turn tickets/PRDs into edge cases & test ideas before dev
-│   ├── pr-test-review/        # Audit PR diffs for missing coverage, races, & security gaps
-│   ├── bug-report-writer/     # Turn raw notes, logs, & HARs into crisp repro reports
-│   ├── api-contract-audit/    # Review OpenAPI/REST specs for validation, auth, & drift
-│   ├── playwright-e2e/        # Opinionated Playwright patterns (a11y locators, CLI-first)
-│   └── flaky-test-triage/     # Diagnose root causes of CI flakiness systematically
-├── packs/                     # Domain bundles (web-qa, api-qa, security-qa, release-qa)
-├── agents/                    # Specialized agent personas & Playwright healer guardrails
+├── AGENTS.md                   # Single source of truth for QA engineering rules
+├── CONTRIBUTING.md             # Contributor guide for adding skills, packs, templates & tools
+├── pyproject.toml              # Package metadata & Pydantic v2 / OpenTelemetry deps
+├── plugin.json & .claude-plugin/ # Native Antigravity, Gemini & Claude Code plugin manifests
+├── hooks.json & hooks/         # Deterministic PreToolUse & Stop QA guardrails
+├── skills/                     # 13 open-standard SKILL.md workflows (agentskills.io)
+│   ├── repo-qa-onboarding/     # Deep Day-1 discovery, hydration & project MCP setup
+│   ├── requirements-review/    # Ambiguities, edge cases & acceptance criteria before dev
+│   ├── pr-test-review/         # PR diff coverage, races, & security review
+│   ├── bug-report-writer/      # Sanitized, developer-ready defect reports
+│   ├── api-contract-audit/     # OpenAPI/GraphQL/REST contract & RBAC audit
+│   ├── playwright-e2e/         # Accessibility-first Playwright patterns (CLI-first)
+│   ├── flaky-test-triage/      # Root-cause triage for CI flakiness
+│   ├── pii-healthcare-qa/      # HIPAA/PII minimization, audit logs & synthetic fixtures
+│   ├── sync-saas-qa/           # Eventual consistency, webhooks, idempotency & DLQ
+│   ├── desktop-web-portal-qa/  # Hybrid Desktop (WPF/WinUI/Electron) + Web parity
+│   ├── dms-lifecycle-qa/       # Auto-repair DMS RO/VIN/estimate/parts/invoice flows
+│   ├── ecommerce-magento-qa/   # Magento 2 cart/checkout/MSI/GraphQL/webapi.xml
+│   └── booking-concurrency-qa/ # Ticket booking seat locks, TTL races & venue timezones
+├── packs/                      # 10 domain bundles installable via --pack
 ├── mcp/
-│   ├── presets/               # cli-first (minimal), web-qa, and api-qa MCP presets
-│   └── servers/
-│       └── qa-toolbox-mcp/    # Zero-dependency stdio MCP server (7 QA tools)
-├── templates/                 # Copy-ready Day-1 starters & CI workflows
-├── tools/                     # Cross-platform Python CLI scripts (har-sanitizer, new-skill, etc.)
-├── evals/triggers/            # Per-skill trigger routing evals + quality benchmarks
-├── playbooks/                 # Checklists & templates forged from real-world production bugs
-├── bin/install.py & install.sh # Cross-platform installer (--auto, --pack, --doctor, --all)
-└── tests/                     # Automated unit, hook, eval, installer, & MCP stdio tests
+│   ├── presets/                # cli-first (minimal), web-qa, and api-qa MCP presets
+│   └── servers/qa-toolbox-mcp/ # 9-tool stdio MCP server (Pydantic + OpenTelemetry)
+├── templates/                  # Day-1 starters (Playwright TS, Pytest/Schemathesis, k6, CI)
+├── tools/                      # CLIs: install/hydrate, validate-output, qa-trace, new-skill, etc.
+├── evals/triggers/             # Per-skill trigger routing evals + quality benchmarks
+├── playbooks/                  # Battle-tested QA strategy, release & edge-case checklists
+└── tests/                      # Automated unit, domain, Pydantic, OTel, hook & MCP tests
 ```
 
-## Fast Apply on Any Project (Linux, macOS, Windows)
+## Fast Apply on Any Project (1 Command)
 
-### Option A: Zero-Clone Skill Install (Any AI Agent)
-Install skills directly from GitHub without cloning first:
-
-```bash
-# Universal Skills CLI (Claude Code, Cursor, Codex, Antigravity, Copilot, Gemini CLI)
-npx skills add vladkutsdev-max/qa
-
-# Or install a single skill via GitHub CLI
-gh skill install vladkutsdev-max/qa pr-test-review
-```
-
-### Option B: Full Cross-Platform Bootstrap (Skills + Rules + Hooks + MCP + Starters)
-Clone once on your workstation and apply everything tailored to any repository in one command:
-
+### 1. Install Dependencies Once
 ```bash
 git clone https://github.com/vladkutsdev-max/qa.git ~/qa
-
-# Linux / macOS / Windows PowerShell: auto-detect stack and install matching setup
-python3 ~/qa/bin/install.py --auto --agent all --target /path/to/my-app
-# (Use `python` instead of `python3` on native Windows if needed; `./bin/install.sh` also works on Linux/macOS/Git Bash)
-
-# Or install a curated domain pack
-python3 ~/qa/bin/install.py --pack web-qa --target /path/to/my-app
-
-# Run environment & workspace secret-hygiene diagnostics
-python3 ~/qa/bin/install.py --doctor --target /path/to/my-app
+cd ~/qa && pip install -e ".[otel]"   # or: uv pip install -e ".[otel]"
 ```
 
-Supported `--agent` targets:
-* `agents` -> `.agents/skills/` (canonical open standard)
-* `claude` -> `.claude/skills/`
-* `cursor` -> `.cursor/skills/`
-* `copilot` -> `.github/skills/`
-* `codex` -> `.codex/skills/`
-* `all` -> canonical `.agents/skills/` + cross-tool links across `.claude/`, `.cursor/`, `.github/`, `.codex/`, `CLAUDE.md`, and `.github/copilot-instructions.md` (with automatic copy fallback on Windows when symlinks are disabled)
+*(For skills-only zero-clone install without hydration/MCP, run `npx skills add vladkutsdev-max/qa` or `gh skill install vladkutsdev-max/qa <skill>`.)*
 
-## Deterministic CLI Tools
+### 2. Drop Into Any Product Repo & Hydrate
+```bash
+cd /path/to/any-product-repo
 
-All scripts run with standard Python 3.10+ and zero third-party dependencies:
+# Deep-scan codebase, install matching domain pack/skills/hooks/AGENTS.md,
+# generate tailored `.agents/mcp/project_mcp.py`, and hydrate placeholders via AI CLI:
+python3 ~/qa/bin/install.py --hydrate --cli auto --agent all --target .
+```
+
+Supported `--cli` options: `auto`, `claude`, `codex`, `gemini`, `copilot`, or `prompt-only` (generates `.agents/hydration-prompt.md` so you can inspect or paste it into any agent and apply the structured output with `python3 ~/qa/tools/qa-hydrate apply --target . --bundle out.json`).
+
+What `--auto` / `--hydrate` creates inside your target project:
+* `.agents/discovery.json` — Pydantic-validated `ProjectDiscoveryReport` (languages, frameworks, surfaces, domains, PII signals, routes, entities, `uncovered_technologies`)
+* `.agents/qa-context.md` — Hydrated product QA cheat sheet (or explicit `{{PLACEHOLDERS}}` ready for AI fill)
+* `.agents/mcp/project_mcp.py` + `.mcp.json` — Auto-generated **project-specific MCP server** (`get_project_qa_profile`, `list_project_routes_and_entities`, `run_project_smoke_tests`, `generate_domain_test_fixtures`, `record_project_traceability`) alongside `qa-toolbox`
+* `.agents/skills/` (+ `.claude/`, `.cursor/`, `.github/`, `.codex/` links) — Including newly synthesized `SKILL.md` files for any non-standard technology
+* `.agents/hooks.json` + `.agents/hooks/qa_guard.py` — Deterministic secret/HAR & test anti-pattern gates
+* `.agents/telemetry/traces.jsonl` + `.agents/traceability.db` — OpenTelemetry W3C traces (plus optional `OTEL_EXPORTER_OTLP_ENDPOINT` export) and requirement-to-test traceability
+
+## Pydantic Validation & OpenTelemetry Traceability
 
 ```bash
-# Scaffold a new contributor skill + trigger evals in one command
-python3 tools/new-skill mobile-appium
+# Export any strict QA JSON Schema for structured agent output (--json-schema)
+python3 ~/qa/tools/qa-validate-output --list-schemas
+python3 ~/qa/tools/qa-validate-output --json-schema BugReport
 
-# Sanitize a browser .har capture before attaching it to Jira/GitHub
-python3 tools/har-sanitizer --in capture.har --out capture.sanitized.har --inspect
+# Validate an agent's JSON output (blocks unmasked JWTs/tokens/secrets in BugReport!)
+python3 ~/qa/tools/qa-validate-output --schema BugReport --input bug.json
 
-# Summarize a JUnit XML or Playwright JSON report and cluster identical errors
-python3 tools/report-summary --input test-results/results.json --markdown
+# Record & query requirement-to-test traceability links (with OTel trace_id)
+python3 ~/qa/tools/qa-trace record --req PROJ-104 --risk dms-autorepair --tests test_ro_checkout --status passed
+python3 ~/qa/tools/qa-trace query --req PROJ-104
+```
 
-# Analyze uncommitted git diff for auth/billing/migration risk & test anti-patterns
-python3 tools/qa-diff-risk --repo .
+## Verify This Toolkit
 
-# Validate SKILL.md compliance, run trigger/quality evals, and verify local health
+```bash
+python3 -m unittest discover -s tests -v
 python3 tools/validate-skills skills
 python3 tools/eval-skills
 python3 tools/qa-doctor --target .
 ```
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Direct pushes to `main` are blocked; please fork, run the local checks above, and open a Pull Request.

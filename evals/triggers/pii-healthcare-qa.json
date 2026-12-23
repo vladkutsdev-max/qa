@@ -1,0 +1,15 @@
+{
+  "skill": "pii-healthcare-qa",
+  "cases": [
+    {
+      "id": "healthcare-pii-hipaa",
+      "prompt": "Review our healthcare patient portal for HIPAA PII leaks, audit trail integrity, and EHR IDOR checks.",
+      "expected_skill": "pii-healthcare-qa"
+    },
+    {
+      "id": "healthcare-pii-synthetic",
+      "prompt": "Verify PHI data minimization and masked telemetry on medical record endpoints.",
+      "expected_skill": "pii-healthcare-qa"
+    }
+  ]
+}

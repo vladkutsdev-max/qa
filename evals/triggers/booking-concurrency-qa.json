@@ -1,0 +1,15 @@
+{
+  "skill": "booking-concurrency-qa",
+  "cases": [
+    {
+      "id": "booking-tickets-angular",
+      "prompt": "Test our Angular ticket booking site for concurrent seat locks, hold timer expiration, and double-booking prevention.",
+      "expected_skill": "booking-concurrency-qa"
+    },
+    {
+      "id": "booking-venue-timezone",
+      "prompt": "Verify seat map availability races and venue timezone conversion in our React reservation flow.",
+      "expected_skill": "booking-concurrency-qa"
+    }
+  ]
+}

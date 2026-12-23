@@ -9,96 +9,34 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .scanner import discover_project
 from .skills_lint import validate_skills_dir
 
 
 def detect_project_profile(target_dir: str | Path) -> dict[str, Any]:
-    """Inspect target_dir and recommend matching QA skills, templates, and MCP preset."""
-    root = Path(target_dir)
-    if not root.exists():
-        raise FileNotFoundError(f"Target directory does not exist: {root}")
-
-    signals: list[str] = []
-    skills: list[str] = [
-        "requirements-review",
-        "pr-test-review",
-        "bug-report-writer",
-        "repo-qa-onboarding",
-    ]
-    templates: list[str] = []
-
-    pkg_json_path = root / "package.json"
-    has_node = pkg_json_path.is_file()
-    pkg_deps: dict[str, Any] = {}
-    if has_node:
-        signals.append("node/package.json")
-        try:
-            pkg_data = json.loads(pkg_json_path.read_text(encoding="utf-8"))
-            pkg_deps = {
-                **(pkg_data.get("dependencies") or {}),
-                **(pkg_data.get("devDependencies") or {}),
-            }
-        except json.JSONDecodeError:
-            pass
-
-    has_playwright = (
-        "@playwright/test" in pkg_deps
-        or any((root / cfg).is_file() for cfg in ("playwright.config.ts", "playwright.config.js", "playwright.config.mjs"))
+    """Inspect target_dir via deep multi-domain scanner and return profile dict."""
+    qa_root = Path(__file__).resolve().parents[2]
+    report = discover_project(target_dir, qa_root=qa_root)
+    signals = list(
+        dict.fromkeys(
+            [
+                *report.languages,
+                *report.frameworks,
+                *report.test_runners,
+                *report.api_protocols,
+                *report.domain_verticals,
+            ]
+        )
     )
-    has_web_ui = has_playwright or any(
-        dep in pkg_deps for dep in ("react", "next", "vite", "vue", "svelte", "@angular/core", "cypress")
-    )
-
-    has_python = any((root / f).is_file() for f in ("pyproject.toml", "requirements.txt", "pytest.ini", "setup.py"))
-    has_openapi = any(
-        (root / f).is_file()
-        for f in ("openapi.yaml", "openapi.yml", "openapi.json", "swagger.yaml", "swagger.json")
-    ) or any(root.glob("**/openapi*.y*ml"))
-    has_api_node = any(dep in pkg_deps for dep in ("express", "fastify", "@nestjs/core", "hono", "koa"))
-    has_k6 = (root / "k6").is_dir() or any(root.glob("*.k6.js"))
-
-    if has_playwright:
-        signals.append("playwright")
-    if has_web_ui:
-        signals.append("web-frontend")
-        skills.extend(["playwright-e2e", "flaky-test-triage"])
-        if not any((root / cfg).is_file() for cfg in ("playwright.config.ts", "playwright.config.js", "playwright.config.mjs")):
-            templates.append("playwright-ts")
-
-    if has_python:
-        signals.append("python")
-        if not (root / "pyproject.toml").is_file() and not (root / "tests").is_dir():
-            templates.append("api-pytest")
-
-    if has_openapi:
-        signals.append("openapi")
-    if has_api_node:
-        signals.append("node-api")
-    if has_python or has_openapi or has_api_node:
-        skills.append("api-contract-audit")
-
-    if has_k6:
-        signals.append("k6")
-    if not (root / ".github" / "workflows").is_dir():
-        templates.append("github-actions")
-
-    # Preserve order and deduplicate
-    dedup_skills = list(dict.fromkeys(skills))
-    dedup_templates = list(dict.fromkeys(templates))
-
-    if has_web_ui and not (has_openapi or has_python):
-        mcp_preset = "cli-first" if has_playwright else "web-qa"
-    elif (has_python or has_openapi or has_api_node) and not has_web_ui:
-        mcp_preset = "api-qa"
-    else:
-        mcp_preset = "web-qa" if has_web_ui else "cli-first"
-
     return {
-        "target_dir": str(root.resolve()),
+        "target_dir": report.target_dir,
         "signals": signals,
-        "recommended_skills": dedup_skills,
-        "recommended_templates": dedup_templates,
-        "recommended_mcp_preset": mcp_preset,
+        "recommended_packs": report.recommended_packs,
+        "recommended_skills": report.recommended_skills,
+        "recommended_templates": report.recommended_templates,
+        "recommended_mcp_preset": report.recommended_mcp_preset,
+        "uncovered_technologies": report.uncovered_technologies,
+        "discovery": report.model_dump(),
     }
 
 

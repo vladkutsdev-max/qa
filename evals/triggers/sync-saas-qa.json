@@ -1,0 +1,15 @@
+{
+  "skill": "sync-saas-qa",
+  "cases": [
+    {
+      "id": "sync-saas-webhooks",
+      "prompt": "Test our sync SaaS webhook pipeline for out-of-order events, idempotency keys, and dead-letter recovery.",
+      "expected_skill": "sync-saas-qa"
+    },
+    {
+      "id": "sync-saas-offline",
+      "prompt": "Verify eventual consistency and offline conflict resolution in our data synchronization engine.",
+      "expected_skill": "sync-saas-qa"
+    }
+  ]
+}

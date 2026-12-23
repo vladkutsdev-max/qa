@@ -1,0 +1,17 @@
+{
+  "name": "dms-autorepair",
+  "description": "Dealership Management System (DMS) and auto-repair full-cycle state machine QA pack",
+  "skills": [
+    "repo-qa-onboarding",
+    "requirements-review",
+    "pr-test-review",
+    "bug-report-writer",
+    "playwright-e2e",
+    "api-contract-audit",
+    "dms-lifecycle-qa"
+  ],
+  "templates": ["playwright-ts", "github-actions"],
+  "mcp_preset": "cli-first",
+  "hooks": true,
+  "agents_md": true
+}

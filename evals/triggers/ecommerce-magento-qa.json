@@ -1,0 +1,15 @@
+{
+  "skill": "ecommerce-magento-qa",
+  "cases": [
+    {
+      "id": "magento-checkout",
+      "prompt": "Audit our Magento ecommerce site checkout, guest cart merge, SKU inventory, and webapi.xml ACL.",
+      "expected_skill": "ecommerce-magento-qa"
+    },
+    {
+      "id": "magento-graphql-promo",
+      "prompt": "Test Magento GraphQL pricing rules, coupon stacking, and payment webhook reconciliation.",
+      "expected_skill": "ecommerce-magento-qa"
+    }
+  ]
+}

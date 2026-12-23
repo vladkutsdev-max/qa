@@ -12,15 +12,21 @@ from typing import Any
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_REPO_ROOT / "tools"))
 
+from pydantic import ValidationError
+
 from qa_toolbox import (  # noqa: E402
+    SCHEMA_REGISTRY,
     VALID_CATEGORIES,
     __version__,
     analyze_git_diff_risk,
     generate_edge_cases,
     inspect_har,
     query_flake_history,
+    query_traceability,
     record_test_run,
+    record_traceability,
     sanitize_har,
+    start_qa_span,
     summarize_report,
     validate_skills_dir,
 )
@@ -233,6 +239,71 @@ TOOLS: list[dict[str, Any]] = [
             "idempotentHint": False,
         },
     },
+    {
+        "name": "validate_qa_output",
+        "description": (
+            "Validate a structured agent JSON payload against a strict Pydantic v2 QA schema "
+            "(BugReport, TestStrategyPlan, ContractAuditReport, DiffRiskReport, HydrationBundle, etc.)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "schema_name": {
+                    "type": "string",
+                    "enum": sorted(SCHEMA_REGISTRY.keys()),
+                    "description": "Pydantic QA schema name.",
+                },
+                "payload": {
+                    "type": "object",
+                    "description": "JSON object to validate against the schema.",
+                },
+            },
+            "required": ["schema_name", "payload"],
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+        },
+    },
+    {
+        "name": "record_traceability_link",
+        "description": (
+            "Record or query requirement-to-test traceability links in SQLite (.agents/traceability.db) "
+            "with OpenTelemetry trace_id correlation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["record", "query"],
+                    "description": "Whether to record a new link or query existing links (default: record).",
+                },
+                "db_path": {"type": "string"},
+                "requirement_id": {"type": "string"},
+                "risk_domain": {"type": "string"},
+                "skill_used": {"type": "string"},
+                "agent_cli": {"type": "string"},
+                "artifact_path": {"type": "string"},
+                "test_ids": {"type": "array", "items": {"type": "string"}},
+                "execution_status": {
+                    "type": "string",
+                    "enum": ["planned", "passed", "failed", "flaky", "blocked"],
+                },
+                "defect_ids": {"type": "array", "items": {"type": "string"}},
+                "trace_id": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+        },
+    },
 ]
 
 
@@ -251,10 +322,13 @@ def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
 
 def _tool_result(data: Any, is_error: bool = False) -> dict[str, Any]:
     text = data if isinstance(data, str) else json.dumps(data, indent=2)
-    return {
+    result: dict[str, Any] = {
         "content": [{"type": "text", "text": text}],
         "isError": is_error,
     }
+    if not is_error and isinstance(data, dict):
+        result["structuredContent"] = data
+    return result
 
 
 def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -324,6 +398,44 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         )
         return {"ingested": ingested, "history": history}
 
+    if name == "validate_qa_output":
+        schema_name = str(arguments.get("schema_name") or "")
+        model = SCHEMA_REGISTRY.get(schema_name)
+        if model is None:
+            raise ValueError(f"Unknown schema '{schema_name}'.")
+        payload = arguments.get("payload")
+        if not isinstance(payload, dict):
+            raise ValueError("'payload' must be a JSON object.")
+        validated = model.model_validate(payload)
+        return {"valid": True, "schema_name": schema_name, "data": validated.model_dump()}
+
+    if name == "record_traceability_link":
+        action = str(arguments.get("action") or "record").lower()
+        db_path = str(arguments.get("db_path") or ".agents/traceability.db")
+        if action == "query":
+            return query_traceability(
+                db_path=db_path,
+                requirement_id=arguments.get("requirement_id") or None,
+                limit=int(arguments.get("limit", 50)),
+            )
+        req_id = arguments.get("requirement_id")
+        if not isinstance(req_id, str) or not req_id.strip():
+            raise ValueError("'requirement_id' is required when recording a traceability link.")
+        return record_traceability(
+            {
+                "trace_id": str(arguments.get("trace_id") or ""),
+                "requirement_id": req_id,
+                "risk_domain": str(arguments.get("risk_domain") or "general"),
+                "skill_used": str(arguments.get("skill_used") or ""),
+                "agent_cli": str(arguments.get("agent_cli") or ""),
+                "artifact_path": str(arguments.get("artifact_path") or ""),
+                "test_ids": list(arguments.get("test_ids") or []),
+                "execution_status": str(arguments.get("execution_status") or "planned"),
+                "defect_ids": list(arguments.get("defect_ids") or []),
+            },
+            db_path=db_path,
+        )
+
     raise KeyError(f"Unknown tool: {name}")
 
 
@@ -376,9 +488,10 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
             return _error_response(req_id, -32602, f"Unknown tool: {tool_name}")
 
         try:
-            payload = _execute_tool(tool_name, arguments)
+            with start_qa_span("mcp.qa_toolbox.tool_call", attributes={"mcp.tool": tool_name}):
+                payload = _execute_tool(tool_name, arguments)
             return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(payload, is_error=False)}
-        except (FileNotFoundError, ValueError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
+        except (FileNotFoundError, ValueError, ValidationError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
             return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(f"Error: {exc}", is_error=True)}
 
     return _error_response(req_id, -32601, f"Method not found: {method}")

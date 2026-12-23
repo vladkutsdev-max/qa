@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qa-toolkit"
+version = "0.2.0"
+description = "Universal autonomous QA engineering toolkit with Pydantic schemas, OpenTelemetry traceability, Skills, Guardrails, and MCP servers."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+  "opentelemetry-api>=1.25.0",
+  "pydantic>=2.10.0",
+]
+
+[project.optional-dependencies]
+otel = [
+  "opentelemetry-exporter-otlp-proto-http>=1.25.0",
+  "opentelemetry-sdk>=1.25.0",
+]
+dev = [
+  "pytest>=8.3.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["tools"]
+include = ["qa_toolbox*"]
