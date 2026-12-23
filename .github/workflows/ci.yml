@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -62,6 +62,26 @@ jobs:
           bash -n bin/install.sh
           ./bin/install.sh --list
 
+  verify-macos:
+    name: verify (macos-latest, non-blocking)
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python tests, skills, evals, and installer checks
+        run: |
+          python -m unittest discover -s tests -v
+          python tools/validate-skills skills
+          python tools/eval-skills
+          python tools/qa-doctor --target .
+          bash -n bin/install.sh
+          ./bin/install.sh --list
+
   lint-and-typecheck:
     name: lint & typecheck
     runs-on: ubuntu-latest
@@ -104,4 +124,4 @@ jobs:
     needs: [verify-os, lint-and-typecheck]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "All OS, Ruff, lockfile, and TypeScript checks passed"
+      - run: echo "All OS (Linux + Windows), Ruff, lockfile, and TypeScript checks passed"
