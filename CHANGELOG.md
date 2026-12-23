@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.3.0] — 2026-12-23
+
+### Added & Hardened
+- **Staging-Scale Data Seeding & 16-Worker Concurrency Proof ([`examples/e2e-workflow/perf/`](examples/e2e-workflow/perf/LOAD_TEST_REPORT.md)):**
+  - Seeded `120` synthetic non-PII users (`@example.com`) and `1,500` historical orders into `orders.db` (audited cleanly by `audit_synthetic_payload`).
+  - Enabled SQLite `WAL` mode, `synchronous = NORMAL`, `busy_timeout = 10000`, and `idx_orders_user_id` in [`examples/e2e-workflow/app.py`](examples/e2e-workflow/app.py), eliminating lock contention stalls (`p95` improved from `606.08ms` to `420.03ms` under 16-worker concurrent mixed write/read/IDOR bursts, `0` 5xx errors, `0` IDOR leaks, exact `+120` row delta).
+  - Included companion [`k6-checkout.js`](examples/e2e-workflow/perf/k6-checkout.js) staging script, documented production Postgres migration limits, and gated concurrency/scale integrity in [`tests/test_llm_evals_and_workflow.py`](tests/test_llm_evals_and_workflow.py) & `.github/workflows/demo-tests.yml`.
+- **CI Trade-Off Transparency & Lead Interview Defense Kit:**
+  - Explicitly documented why `verify-macos` is `continue-on-error: true` in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#6-why-verify-macos-is-non-blocking-in-github-actions-ci).
+  - Added architectural design defense matrix (AI scaffolding vs. human design trade-offs) and STAR team-adoption framework to [`docs/LAUNCH_POST.md`](docs/LAUNCH_POST.md).
+
 ## [1.2.0] — 2026-12-23
 
 ### Added

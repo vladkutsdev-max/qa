@@ -3,9 +3,9 @@
 | Signal | Result |
 | :--- | :--- |
 | **Diff Risk** | `HIGH` (3 file(s), missing tests: `no`) |
-| **Test Run** | `4/4` passed, `0` failed, `0` flaky (8.24s) |
+| **Test Run** | `4/4` passed, `0` failed, `0` flaky (2.25s) |
 | **OpenAPI Contract** | `0` breaking, `1` non-breaking |
-| **AI Budget** | `OK` ($0.0112, 2070 tok, 8241ms) |
+| **AI Budget** | `OK` ($0.0112, 2070 tok, 2249ms) |
 
 ### Top Findings
 

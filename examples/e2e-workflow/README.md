@@ -22,8 +22,17 @@ Demonstrates the complete developer-to-release AI QA lifecycle on a real Python 
            Mandatory human sign-off before merge or production release
 ```
 
+## Scale Seeding, Concurrency & Load Verification (`perf/`)
+
+Runs a realistic mixed load (`240` concurrent requests across `16` threads: writes, owner reads, cross-tenant `403` IDOR probes, and `400` bounds checks) against a **1,500-row synthetic staging `orders.db`** (`@example.com`, zero PII) verifying `0` `5xx`/lock stalls via SQLite `WAL`, `0` IDOR leaks, exact order delta integrity, and concrete Postgres scaling thresholds:
+
+- **Executed Benchmark & Bottleneck Report:** [`perf/LOAD_TEST_REPORT.md`](perf/LOAD_TEST_REPORT.md)
+- **Companion `k6` Staging Script:** [`perf/k6-checkout.js`](perf/k6-checkout.js)
+
 ## Quick Run
 
 ```bash
 python3 examples/e2e-workflow/run_workflow.py
+python3 examples/e2e-workflow/perf/load_and_concurrency.py --write-report
 ```
+

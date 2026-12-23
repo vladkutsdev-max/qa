@@ -49,9 +49,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run 6-stage PR workflow + live HTTP/orders.db assertions
+      - name: Run 6-stage PR workflow + 1,500-row concurrent DB benchmark
         run: |
           python examples/e2e-workflow/run_workflow.py
+          python examples/e2e-workflow/perf/load_and_concurrency.py
           cat examples/e2e-workflow/qa_report_sample.md >> "$GITHUB_STEP_SUMMARY"
 
   saucedemo-playwright:
