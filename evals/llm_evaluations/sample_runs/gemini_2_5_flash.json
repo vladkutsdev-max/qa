@@ -2,14 +2,13 @@
   "schema_version": "1.0",
   "model_id": "gemini-2.5-flash",
   "prompt_version": "v1.2.0",
-  "execution_mode": "recorded_replay",
+  "execution_mode": "synthetic_harness_fixture",
   "ai_enabled": true,
   "cost_usd_total": 0.036,
   "avg_latency_ms": 1120,
-  "human_calibration": {
-    "human_judge_score": 0.85,
-    "llm_judge_score": 0.87,
-    "cohens_kappa": 0.80
+  "calibration_metadata": {
+    "status": "synthetic_offline_fixture",
+    "notes": "Synthetic low-cost fixture exercising multi-model comparison table generation"
   },
   "cases": {
     "CASE-01": {

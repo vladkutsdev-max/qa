@@ -105,7 +105,7 @@ def _http_call(
     req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
     t0 = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             body = json.loads(resp.read().decode("utf-8"))
             status = int(resp.status)
     except urllib.error.HTTPError as err:
@@ -122,8 +122,13 @@ def _percentile(sorted_vals: list[float], pct: float) -> float:
     return round(sorted_vals[idx], 2)
 
 
-def run_load_and_concurrency_benchmark(*, workers: int = 16, write_report: bool = True) -> dict:
-    """Seed 1,500 orders, run 240 mixed concurrent HTTP/DB requests, and verify SLOs + DB integrity."""
+def run_load_and_concurrency_benchmark(
+    *,
+    workers: int = 16,
+    total_requests: int = 240,
+    write_report: bool = True,
+) -> dict:
+    """Seed 1,500 orders, run mixed concurrent HTTP/DB requests, and verify SLOs + DB integrity."""
     with tempfile.TemporaryDirectory() as tmp:
         db_path = Path(tmp) / "scale_orders.db"
         seed_info = seed_scale_database(db_path)
@@ -132,9 +137,9 @@ def run_load_and_concurrency_benchmark(*, workers: int = 16, write_report: bool 
         base_url = f"http://127.0.0.1:{port}"
         results: list[dict] = []
 
-        # Build 240 mixed tasks: 120 concurrent writes, 60 owner reads, 36 cross-tenant IDOR checks, 24 boundary 400s
+        # Build mixed tasks: 50% writes, 30% reads/IDOR, 20% boundary 400s
         tasks: list[dict] = []
-        for idx in range(240):
+        for idx in range(total_requests):
             if idx % 10 < 5:
                 tasks.append(
                     {

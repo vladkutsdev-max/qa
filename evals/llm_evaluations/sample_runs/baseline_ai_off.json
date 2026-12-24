@@ -2,14 +2,13 @@
   "schema_version": "1.0",
   "model_id": "baseline-ai-off-rules",
   "prompt_version": "static-lint-baseline",
-  "execution_mode": "deterministic_ab_control",
+  "execution_mode": "synthetic_ab_control_fixture",
   "ai_enabled": false,
   "cost_usd_total": 0.0,
   "avg_latency_ms": 18,
-  "human_calibration": {
-    "human_judge_score": 0.44,
-    "llm_judge_score": 0.46,
-    "cohens_kappa": 0.81
+  "calibration_metadata": {
+    "status": "synthetic_offline_fixture",
+    "notes": "Baseline fixture verifying AI-OFF vs AI-ON scoring delta without claiming live model benchmarks"
   },
   "cases": {
     "CASE-01": {"runs": [[]]},

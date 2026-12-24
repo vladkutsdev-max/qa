@@ -1,10 +1,11 @@
 {
   "schema_version": "1.0",
   "dataset_name": "qa_lead_ai_enablement_golden_v1",
-  "description": "Ground-truth benchmark mixing defect-bearing PR diffs, requirement specs, and clean negative-control PRs to measure precision, recall, hallucination grounding, stability, and blind A/B lift.",
+  "description": "Ground-truth benchmark mixing defect-bearing PR diffs, requirement specs, and clean negative-control PRs tagged by primary Agent Skill.",
   "cases": [
     {
       "id": "CASE-01",
+      "skill": "pr-test-review",
       "domain": "api-auth",
       "is_clean_negative": false,
       "valid_files": ["api/orders.py", "tests/test_orders.py"],
@@ -21,6 +22,7 @@
     },
     {
       "id": "CASE-02",
+      "skill": "pr-test-review",
       "domain": "payments",
       "is_clean_negative": false,
       "valid_files": ["services/refund.py"],
@@ -44,6 +46,7 @@
     },
     {
       "id": "CASE-03",
+      "skill": "requirements-review",
       "domain": "checkout-pricing",
       "is_clean_negative": false,
       "valid_files": ["checkout/pricing.py"],
@@ -60,6 +63,7 @@
     },
     {
       "id": "CASE-04",
+      "skill": "pr-test-review",
       "domain": "api-security",
       "is_clean_negative": false,
       "valid_files": ["repos/user_search.py"],
@@ -76,6 +80,7 @@
     },
     {
       "id": "CASE-05",
+      "skill": "pr-test-review",
       "domain": "webhooks",
       "is_clean_negative": false,
       "valid_files": ["webhooks/billing_hook.py"],
@@ -99,6 +104,7 @@
     },
     {
       "id": "CASE-06",
+      "skill": "playwright-e2e",
       "domain": "e2e-playwright",
       "is_clean_negative": false,
       "valid_files": ["tests/e2e/cart.spec.ts"],
@@ -122,6 +128,7 @@
     },
     {
       "id": "CASE-07",
+      "skill": "api-contract-audit",
       "domain": "api-contract",
       "is_clean_negative": false,
       "valid_files": ["api/openapi.json", "api/routes.py"],
@@ -138,6 +145,7 @@
     },
     {
       "id": "CASE-08",
+      "skill": "requirements-review",
       "domain": "requirements-spec",
       "is_clean_negative": false,
       "valid_files": ["specs/promo_rules.md"],
@@ -168,6 +176,7 @@
     },
     {
       "id": "CASE-09",
+      "skill": "api-contract-audit",
       "domain": "clean-negative-api",
       "is_clean_negative": true,
       "valid_files": ["api/profile.py", "tests/test_profile.py"],
@@ -176,6 +185,7 @@
     },
     {
       "id": "CASE-10",
+      "skill": "playwright-e2e",
       "domain": "clean-negative-ui",
       "is_clean_negative": true,
       "valid_files": ["tests/pages/login_page.ts"],
@@ -184,6 +194,7 @@
     },
     {
       "id": "CASE-11",
+      "skill": "pr-test-review",
       "domain": "clean-negative-db",
       "is_clean_negative": true,
       "valid_files": ["checkout/rounding.py"],
@@ -192,6 +203,7 @@
     },
     {
       "id": "CASE-12",
+      "skill": "requirements-review",
       "domain": "clean-negative-docs",
       "is_clean_negative": true,
       "valid_files": ["docs/release_notes.md"],

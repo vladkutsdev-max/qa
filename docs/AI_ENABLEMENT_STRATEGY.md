@@ -1,8 +1,13 @@
-# AI Enablement Strategy for QA Organizations (30–100 Engineers)
+# Proposed AI Enablement Strategy (Reference Framework)
 
-This document defines the organizational operating model, phased rollout plan, governance controls, and change-management playbook for adopting AI-assisted quality engineering across a multi-squad engineering organization (typically 30–80 developers, 5–12 QA engineers, DevOps, and Engineering Managers).
+> **Status: Proposed Reference Framework — Not an Audited Commercial Case Study.**  
+> This document describes a structured rollout model (`30–100` engineers) inferred from QA engineering patterns and paired with tools in this repository. Numbers labeled as pilot targets or org timelines are *proposals* to adapt to your company—only CLI/eval benchmarks in [`examples/`](../examples/) and [`evals/`](../evals/) were executed in this repo.
 
-Tools alone do not improve product quality. Adopting AI in QA succeeds only when deterministic engineering guardrails, objective LLM evaluations, clear human accountability, and realistic ROI tracking work together as a repeatable operating system.
+| Element | What Was Actually Measured Here | What Is Proposed Organizational Design |
+| --- | --- | --- |
+| **Guardrails & Parsing** | `qa-diff-risk`, `qa-contract-diff`, `har-sanitizer`, `qa-budget` run deterministically in CI | Embedding those CLI checks before agent execution across squads |
+| **Model Quality** | 12-case golden dataset Precision/Recall/FPR/Hallucination harness (`tools/qa-llm-eval`) | Calibrating org-specific historical PR golden sets per squad |
+| **Team Adoption** | *Not measured against external commercial teams yet* | 30/60/90-day rollout gates, RACI, training labs, change management |
 
 ---
 

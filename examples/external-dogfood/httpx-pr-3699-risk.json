@@ -13,11 +13,34 @@
       "severity": "CRITICAL",
       "tags": [
         "auth_rbac"
-      ]
+      ],
+      "confidence": "heuristic",
+      "enforcement": "advisory"
     }
   ],
   "test_antipatterns": [],
   "secret_alerts": [],
+  "blocking_findings": [],
+  "advisory_findings": [
+    {
+      "source": "path_heuristic",
+      "rule": "path_auth_rbac",
+      "file": "httpx/_auth.py",
+      "severity": "CRITICAL",
+      "enforcement": "advisory",
+      "confidence": "heuristic",
+      "message": "File path matched risk domain(s): auth_rbac"
+    },
+    {
+      "source": "coverage_heuristic",
+      "rule": "missing_test_changes",
+      "file": "httpx/__init__.py",
+      "severity": "MEDIUM",
+      "enforcement": "advisory",
+      "confidence": "heuristic",
+      "message": "Application files changed without accompanying test file modifications."
+    }
+  ],
   "recommended_skills": [
     "pr-test-review"
   ]

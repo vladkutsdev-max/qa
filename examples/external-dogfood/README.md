@@ -1,25 +1,15 @@
 # External Open-Source Repo Dogfooding
 
-Real diffs fetched directly from public open-source repositories via GitHub CLI (`gh pr diff`) and analyzed deterministically with [`tools/qa-diff-risk`](../../tools/qa-diff-risk) and [`tools/qa-pr-comment`](../../tools/qa-pr-comment).
+Real diffs fetched directly from public open-source repositories via GitHub CLI (`gh pr diff`) and benchmarked deterministically with [`qa_toolbox.analyze_diff_risk`](../../tools/qa_toolbox/diff_risk.py) and [`tools/qa-pr-comment`](../../tools/qa-pr-comment).
 
-## 1. [`encode/httpx#3699`](https://github.com/encode/httpx/pull/3699) — *Expose `FunctionAuth` in `__all__`*
+## 8-PR Multi-Repo Benchmark ([`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md))
 
-- **Diff Snapshot:** [`httpx-pr-3699.diff`](httpx-pr-3699.diff)
-- **Raw Analyzer Output:** [`httpx-pr-3699-risk.json`](httpx-pr-3699-risk.json)
-- **Generated PR Comment:** [`httpx-pr-3699-comment.md`](httpx-pr-3699-comment.md)
-- **What the Toolkit Caught:**
-  - Flagged `httpx/_auth.py` as **`CRITICAL` (`auth_rbac`)**
-  - Flagged **`missing_test_changes: true`** (public API `__all__` export added without a corresponding test file update) -> Gate emitted **`REVIEW REQUIRED`** recommending `pr-test-review`.
+Measures real Precision, Recall, Clean-PR False Positive Rate, and explicit false negatives across 8 unmodified PR diffs from `encode/httpx`, `pallets/flask`, `pytest-dev/pytest`, and `tiangolo/fastapi` (4 risky PRs + 4 clean negative-control PRs):
 
-## 2. [`pallets/flask#6133`](https://github.com/pallets/flask/pull/6133) — *Add `app.query` route decorator*
+- **Run Benchmark:** `python3 examples/external-dogfood/run_oss_benchmark.py`
+- **Honest Results Summary:** Caught `httpx#3699` (`CRITICAL auth_rbac`), `fastapi#17000` (`HIGH api_contract`), and `httpx#3872` (`MEDIUM ci_infra`); kept `httpx#3834`, `flask#6096`, and `pytest#15707` cleanly `LOW` after fixing an unanchored `AUTHORS -> auth_rbac` bug; still documented 1 clean false positive (`flask#6176` docstring edit inside `.py`) and 1 false negative (`flask#6133` decorator added inside `sansio/scaffold.py`).
 
-- **Diff Snapshot:** [`flask-pr-6133.diff`](flask-pr-6133.diff)
-- **Raw Analyzer Output:** [`flask-pr-6133-risk.json`](flask-pr-6133-risk.json)
-- **Generated PR Comment:** [`flask-pr-6133-comment.md`](flask-pr-6133-comment.md)
-- **What the Toolkit Observed:**
-  - Detected `src/flask/sansio/scaffold.py` paired cleanly with `tests/test_basic.py` -> `missing_test_changes: false`, **`PASS`**.
-
-## Reproduce Locally
+## Single-Diff Quick Reproduce
 
 ```bash
 python3 tools/qa-diff-risk --diff-file examples/external-dogfood/httpx-pr-3699.diff

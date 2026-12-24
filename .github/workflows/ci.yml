@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,9 +34,10 @@ jobs:
       - name: Run deterministic skill routing and diff heuristic checks
         run: python tools/eval-skills
 
-      - name: Run LLM golden evaluation suite & verify E2E workflow
+      - name: Run LLM golden evaluation suite, OSS benchmark, & E2E workflow
         run: |
           python tools/qa-llm-eval
+          python examples/external-dogfood/run_oss_benchmark.py
           python examples/e2e-workflow/run_workflow.py
 
       - name: Run QA Doctor diagnostics
@@ -67,13 +69,13 @@ jobs:
           bash -n bin/install.sh
           ./bin/install.sh --list
 
-  # Non-blocking on public free-tier macos-latest runners because GitHub queues regularly stall
-  # 10-15+ minutes and time-out PR branch protection (`verify`). Scripts use cross-platform stdlib
-  # path/SQLite handling; teams on paid/self-hosted macOS runners should remove continue-on-error.
+  # Automated PR/push CI gates Ubuntu Linux + Windows. Free-tier macos-latest queues regularly
+  # stall >15m and get cancelled by GitHub (turning the workflow status red even with
+  # continue-on-error: true), so macOS verification is scoped cleanly to manual workflow_dispatch.
   verify-macos:
-    name: verify (macos-latest, non-blocking)
+    name: verify (macos-latest, manual)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 

@@ -323,3 +323,11 @@ def compare_openapi_files(base_path: str | Path, pr_path: str | Path) -> dict[st
     if not isinstance(base_data, dict) or not isinstance(pr_data, dict):
         raise ValueError("Both OpenAPI specification files must contain a top-level JSON object.")
     return compare_openapi_specs(base_data, pr_data)
+
+
+def check_contract_diff(base: dict[str, Any] | str | Path, pr: dict[str, Any] | str | Path) -> dict[str, Any]:
+    """Unified public Python API accepting either OpenAPI dicts or file paths."""
+    base_spec = base if isinstance(base, dict) else json.loads(Path(base).read_text(encoding="utf-8"))
+    pr_spec = pr if isinstance(pr, dict) else json.loads(Path(pr).read_text(encoding="utf-8"))
+    return compare_openapi_specs(base_spec, pr_spec)
+

@@ -1,0 +1,96 @@
+name: "QA Toolbox PR Gate"
+description: "Run deterministic diff-risk (Python AST + heuristics), optional OpenAPI contract drift, and render a concise Markdown PR report."
+author: "vladkutsdev-max"
+
+inputs:
+  base-ref:
+    description: "Git ref to compare against (default: origin/main)"
+    required: false
+    default: "origin/main"
+  openapi-base:
+    description: "Optional baseline OpenAPI JSON path"
+    required: false
+    default: ""
+  openapi-pr:
+    description: "Optional candidate OpenAPI JSON path"
+    required: false
+    default: ""
+  fail-on-blocking:
+    description: "Fail workflow if blocking findings (secrets, AST SQLi/shell=True, fixed sleeps, untracked skips) are detected"
+    required: false
+    default: "false"
+  use-cache:
+    description: "Enable SHA-256 local caching for diff-risk outputs"
+    required: false
+    default: "true"
+
+outputs:
+  overall-risk:
+    description: "Overall diff risk severity (LOW, MEDIUM, HIGH, CRITICAL)"
+    value: ${{ steps.run-qa.outputs.overall_risk }}
+  blocking-count:
+    description: "Count of blocking findings detected"
+    value: ${{ steps.run-qa.outputs.blocking_count }}
+  advisory-count:
+    description: "Count of advisory findings detected"
+    value: ${{ steps.run-qa.outputs.advisory_count }}
+  markdown-path:
+    description: "Path to rendered Markdown PR summary file"
+    value: ${{ steps.run-qa.outputs.markdown_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Run QA diff-risk, optional OpenAPI contract-diff, and render summary
+      id: run-qa
+      shell: bash
+      run: |
+        mkdir -p .qa-action-out
+        CACHE_FLAG=""
+        if [ "${{ inputs.use-cache }}" = "true" ]; then
+          CACHE_FLAG="--use-cache"
+        fi
+
+        python "${{ github.action_path }}/tools/qa-diff-risk" \
+          --repo "${{ github.workspace }}" \
+          --base "${{ inputs.base-ref }}" \
+          $CACHE_FLAG --json > .qa-action-out/diff_risk.json
+
+        CONTRACT_ARG=""
+        if [ -n "${{ inputs.openapi-base }}" ] && [ -n "${{ inputs.openapi-pr }}" ]; then
+          python "${{ github.action_path }}/tools/qa-contract-diff" \
+            --base "${{ inputs.openapi-base }}" \
+            --pr "${{ inputs.openapi-pr }}" \
+            --json > .qa-action-out/contract_diff.json
+          CONTRACT_ARG="--contract-diff .qa-action-out/contract_diff.json"
+        fi
+
+        python "${{ github.action_path }}/tools/qa-pr-comment" \
+          --diff-risk .qa-action-out/diff_risk.json \
+          $CONTRACT_ARG \
+          --out .qa-action-out/qa_summary.md
+
+        cat .qa-action-out/qa_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+        python - <<'PY' >> "$GITHUB_OUTPUT"
+        import json
+        from pathlib import Path
+
+        data = json.loads(Path(".qa-action-out/diff_risk.json").read_text(encoding="utf-8"))
+        print(f"overall_risk={data['overall_risk']}")
+        print(f"blocking_count={len(data.get('blocking_findings', []))}")
+        print(f"advisory_count={len(data.get('advisory_findings', []))}")
+        print("markdown_path=.qa-action-out/qa_summary.md")
+        PY
+
+        if [ "${{ inputs.fail-on-blocking }}" = "true" ]; then
+          python "${{ github.action_path }}/tools/qa-diff-risk" \
+            --repo "${{ github.workspace }}" \
+            --base "${{ inputs.base-ref }}" \
+            --fail-on-blocking
+        fi

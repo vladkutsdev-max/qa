@@ -2,14 +2,13 @@
   "schema_version": "1.0",
   "model_id": "ollama/qwen2.5-coder:14b",
   "prompt_version": "v1.2.0",
-  "execution_mode": "recorded_replay",
+  "execution_mode": "synthetic_harness_fixture",
   "ai_enabled": true,
   "cost_usd_total": 0.0,
   "avg_latency_ms": 2950,
-  "human_calibration": {
-    "human_judge_score": 0.74,
-    "llm_judge_score": 0.75,
-    "cohens_kappa": 0.76
+  "calibration_metadata": {
+    "status": "synthetic_offline_fixture",
+    "notes": "Synthetic fixture exercising failing recall/FPR threshold gating"
   },
   "cases": {
     "CASE-01": {

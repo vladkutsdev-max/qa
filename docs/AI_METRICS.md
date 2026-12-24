@@ -1,8 +1,9 @@
-# AI Enablement Metrics, Economics & ROI Dashboard
+# Proposed AI Enablement Metrics & ROI Model
+
+> **Status: Proposed Economic Model (Illustrative Scenario — Not Customer Telemetry).**  
+> The worked 30-developer / 5-QA scenarios in Section 3 are illustrative financial sensitivity models showing how review overhead and false positives dominate AI ROI. Only the tool metrics (`tools/qa-llm-eval`, `tools/qa-budget`, `examples/e2e-workflow/perf/`) reflect executed local/CI runs in this repository.
 
 Measuring AI in QA purely by *"we write tests 40% faster"* misleads leadership. Faster authoring that floods reviewers with verbose boilerplate, misses real bugs, or introduces noisy PR alerts destroys engineering velocity and produces **negative ROI**.
-
-This framework defines exact operational KPIs, AI quality metrics, unit economics, and a transparent ROI model used to govern rollout across squads.
 
 ---
 

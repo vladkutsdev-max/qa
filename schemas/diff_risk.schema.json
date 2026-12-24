@@ -12,6 +12,8 @@
     "high_risk_areas",
     "test_antipatterns",
     "secret_alerts",
+    "blocking_findings",
+    "advisory_findings",
     "recommended_skills"
   ],
   "properties": {
@@ -28,7 +30,9 @@
         "properties": {
           "file": { "type": "string" },
           "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
-          "tags": { "type": "array", "items": { "type": "string" } }
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "confidence": { "type": "string", "enum": ["ast", "heuristic"] },
+          "enforcement": { "type": "string", "enum": ["blocking", "advisory"] }
         }
       }
     },
@@ -54,6 +58,38 @@
         "properties": {
           "file": { "type": "string" },
           "type": { "type": "string" }
+        }
+      }
+    },
+    "blocking_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "rule", "file", "severity", "enforcement", "confidence", "message"],
+        "properties": {
+          "source": { "type": "string" },
+          "rule": { "type": "string" },
+          "file": { "type": "string" },
+          "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+          "enforcement": { "type": "string", "enum": ["blocking"] },
+          "confidence": { "type": "string", "enum": ["ast", "heuristic"] },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "advisory_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "rule", "file", "severity", "enforcement", "confidence", "message"],
+        "properties": {
+          "source": { "type": "string" },
+          "rule": { "type": "string" },
+          "file": { "type": "string" },
+          "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+          "enforcement": { "type": "string", "enum": ["advisory"] },
+          "confidence": { "type": "string", "enum": ["ast", "heuristic"] },
+          "message": { "type": "string" }
         }
       }
     },

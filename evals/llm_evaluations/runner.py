@@ -79,9 +79,13 @@ def evaluate_run_data(
     hallucination_details: list[dict[str, Any]] = []
     consistency_scores: list[float] = []
     blind_pairs: list[dict[str, Any]] = []
+    per_skill_raw: dict[str, dict[str, int]] = {}
 
     for case in cases:
         cid = str(case["id"])
+        skill_name = str(case.get("skill", "unassigned"))
+        bucket = per_skill_raw.setdefault(skill_name, {"cases": 0, "tp": 0, "fp": 0, "fn": 0})
+        bucket["cases"] += 1
         is_clean = bool(case.get("is_clean_negative", False))
         expected_defects = list(case.get("expected_defects", []))
         case_entry = case_runs_map.get(cid, {})
@@ -110,6 +114,7 @@ def evaluate_run_data(
                 elif run_idx == 0 and not is_grounded:
                     # Hallucinated findings on primary run are explicitly penalized as FP
                     fp += 1
+                    bucket["fp"] += 1
 
         consistency_scores.append(_pairwise_jaccard(runs))
 
@@ -123,10 +128,14 @@ def evaluate_run_data(
             if matched_idx is not None:
                 matched_expected.add(matched_idx)
                 tp += 1
+                bucket["tp"] += 1
             else:
                 fp += 1
+                bucket["fp"] += 1
 
-        fn += len(expected_defects) - len(matched_expected)
+        missed = len(expected_defects) - len(matched_expected)
+        fn += missed
+        bucket["fn"] += missed
 
         if is_clean:
             clean_cases_total += 1
@@ -186,10 +195,26 @@ def evaluate_run_data(
         if avg_cost > max_cost:
             gate_failures.append(f"avg_cost_per_case {avg_cost:.4f} > {max_cost}")
 
+    per_skill: dict[str, dict[str, Any]] = {}
+    for sname, raw in sorted(per_skill_raw.items()):
+        s_tp, s_fp, s_fn = raw["tp"], raw["fp"], raw["fn"]
+        s_prec = round(s_tp / (s_tp + s_fp), 4) if (s_tp + s_fp) > 0 else (1.0 if s_fn == 0 else 0.0)
+        s_rec = round(s_tp / (s_tp + s_fn), 4) if (s_tp + s_fn) > 0 else 1.0
+        s_f1 = round(2 * s_prec * s_rec / (s_prec + s_rec), 4) if (s_prec + s_rec) > 0 else 0.0
+        per_skill[sname] = {
+            "cases": raw["cases"],
+            "tp": s_tp,
+            "fp": s_fp,
+            "fn": s_fn,
+            "precision": s_prec,
+            "recall": s_rec,
+            "f1": s_f1,
+        }
+
     return {
         "model_id": run_data.get("model_id", "unknown"),
         "prompt_version": run_data.get("prompt_version", "unknown"),
-        "execution_mode": run_data.get("execution_mode", "recorded_replay"),
+        "execution_mode": run_data.get("execution_mode", "synthetic_harness_fixture"),
         "ai_enabled": bool(run_data.get("ai_enabled", True)),
         "cases_evaluated": len(cases),
         "true_positives": tp,
@@ -210,8 +235,9 @@ def evaluate_run_data(
         "cost_usd_total": round(cost_total, 4),
         "avg_cost_per_case_usd": avg_cost,
         "avg_latency_ms": int(run_data.get("avg_latency_ms", 0)),
-        "human_calibration": run_data.get("human_calibration", {}),
+        "calibration_metadata": run_data.get("calibration_metadata", {}),
         "blind_ab_slots": len(blind_pairs),
+        "per_skill": per_skill,
         "gate_passed": len(gate_failures) == 0,
         "gate_failures": gate_failures,
     }
@@ -339,6 +365,22 @@ def format_markdown_report(summary: dict[str, Any]) -> str:
                 f"- `{lift['candidate_model']}` (`{lift['prompt_version']}`): "
                 f"Recall lift `{lift['recall_lift']:+.3f}`, F1 lift `{lift['f1_lift']:+.3f}`, "
                 f"Clean-PR FPR delta `{lift['clean_fpr_delta']:+.3f}`"
+            )
+    if summary.get("models") and summary["models"][0].get("per_skill"):
+        primary = summary["models"][0]
+        lines.extend(
+            [
+                "",
+                f"## Per-Skill Breakdown (`{primary['model_id']}`)",
+                "",
+                "| Skill | Cases | TP | FP | FN | Precision | Recall | F1 |",
+                "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for sname, stats in primary["per_skill"].items():
+            lines.append(
+                f"| `{sname}` | {stats['cases']} | {stats['tp']} | {stats['fp']} | {stats['fn']} "
+                f"| {stats['precision']:.3f} | {stats['recall']:.3f} | {stats['f1']:.3f} |"
             )
     return "\n".join(lines)
 
