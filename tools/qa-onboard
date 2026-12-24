@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Analyze any target repo and synthesize grounded .agents/qa-context, custom domain skills, and rules."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from qa_toolbox.cli import onboard_main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(onboard_main())

@@ -1,5 +1,5 @@
 name: "QA Toolbox PR Gate"
-description: "Run deterministic diff-risk (Python AST + heuristics), optional OpenAPI contract drift, and render a concise Markdown PR report."
+description: "Run polyglot AST + heuristic diff-risk, optional OpenAPI YAML/JSON contract drift, SARIF 2.1.0 output, and Markdown PR summary."
 author: "vladkutsdev-max"
 
 inputs:
@@ -8,17 +8,21 @@ inputs:
     required: false
     default: "origin/main"
   openapi-base:
-    description: "Optional baseline OpenAPI JSON path"
+    description: "Optional baseline OpenAPI YAML/JSON path"
     required: false
     default: ""
   openapi-pr:
-    description: "Optional candidate OpenAPI JSON path"
+    description: "Optional candidate OpenAPI YAML/JSON path"
     required: false
     default: ""
   fail-on-blocking:
-    description: "Fail workflow if blocking findings (secrets, AST SQLi/shell=True, fixed sleeps, untracked skips) are detected"
+    description: "Fail workflow if blocking findings (secrets, AST SQLi/XSS/shell=True, fixed sleeps, untracked skips) are detected"
     required: false
     default: "false"
+  emit-sarif:
+    description: "Generate SARIF 2.1.0 output for GitHub Code Scanning upload"
+    required: false
+    default: "true"
   use-cache:
     description: "Enable SHA-256 local caching for diff-risk outputs"
     required: false
@@ -37,6 +41,9 @@ outputs:
   markdown-path:
     description: "Path to rendered Markdown PR summary file"
     value: ${{ steps.run-qa.outputs.markdown_path }}
+  sarif-path:
+    description: "Path to SARIF 2.1.0 findings file (empty when emit-sarif is false)"
+    value: ${{ steps.run-qa.outputs.sarif_path }}
 
 runs:
   using: "composite"
@@ -46,7 +53,7 @@ runs:
       with:
         python-version: "3.12"
 
-    - name: Run QA diff-risk, optional OpenAPI contract-diff, and render summary
+    - name: Run QA diff-risk, optional OpenAPI contract-diff, SARIF export, and render summary
       id: run-qa
       shell: bash
       run: |
@@ -55,11 +62,17 @@ runs:
         if [ "${{ inputs.use-cache }}" = "true" ]; then
           CACHE_FLAG="--use-cache"
         fi
+        SARIF_FLAG=""
+        SARIF_PATH=""
+        if [ "${{ inputs.emit-sarif }}" = "true" ]; then
+          SARIF_FLAG="--sarif-out .qa-action-out/qa.sarif.json"
+          SARIF_PATH=".qa-action-out/qa.sarif.json"
+        fi
 
         python "${{ github.action_path }}/tools/qa-diff-risk" \
           --repo "${{ github.workspace }}" \
           --base "${{ inputs.base-ref }}" \
-          $CACHE_FLAG --json > .qa-action-out/diff_risk.json
+          $CACHE_FLAG $SARIF_FLAG --json > .qa-action-out/diff_risk.json
 
         CONTRACT_ARG=""
         if [ -n "${{ inputs.openapi-base }}" ] && [ -n "${{ inputs.openapi-pr }}" ]; then
@@ -77,8 +90,9 @@ runs:
 
         cat .qa-action-out/qa_summary.md >> "$GITHUB_STEP_SUMMARY"
 
-        python - <<'PY' >> "$GITHUB_OUTPUT"
+        python - "$SARIF_PATH" <<'PY' >> "$GITHUB_OUTPUT"
         import json
+        import sys
         from pathlib import Path
 
         data = json.loads(Path(".qa-action-out/diff_risk.json").read_text(encoding="utf-8"))
@@ -86,6 +100,7 @@ runs:
         print(f"blocking_count={len(data.get('blocking_findings', []))}")
         print(f"advisory_count={len(data.get('advisory_findings', []))}")
         print("markdown_path=.qa-action-out/qa_summary.md")
+        print(f"sarif_path={sys.argv[1]}")
         PY
 
         if [ "${{ inputs.fail-on-blocking }}" = "true" ]; then

@@ -1,70 +1,14 @@
 #!/usr/bin/env python3
-"""Analyze a git diff or patch file for QA risk domains and test anti-patterns."""
+"""Analyze a git diff or patch file for QA risk domains, AST defects, and test anti-patterns."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox import __version__
-from qa_toolbox.cache import run_with_cache
-from qa_toolbox.diff_risk import _load_git_diff, analyze_git_diff_risk
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Analyze git diff for QA risk domains, missing test changes, and anti-patterns."
-    )
-    parser.add_argument("--repo", default=".", help="Path to git repository (default: current directory)")
-    parser.add_argument("--base", default="HEAD", help="Git ref to diff against (default: HEAD)")
-    parser.add_argument("--diff-file", help="Optional unified diff file instead of running git diff")
-    parser.add_argument("--use-cache", action="store_true", help="Cache normalized diff risk output by SHA-256")
-    parser.add_argument("--cache-dir", default=".qa-cache", help="Cache directory path (default: .qa-cache)")
-    parser.add_argument("--fail-on-blocking", action="store_true", help="Exit 1 if blocking_findings is non-empty")
-    parser.add_argument("--json", action="store_true", help="Print JSON output")
-    args = parser.parse_args(argv)
-
-    raw_diff = (
-        Path(args.diff_file).read_text(encoding="utf-8")
-        if args.diff_file
-        else _load_git_diff(Path(args.repo), args.base)
-    )
-
-    cache_hit = False
-    if args.use_cache:
-        report, cache_hit, _ = run_with_cache(
-            raw_diff,
-            namespace="diff_risk",
-            compute_fn=lambda: analyze_git_diff_risk(diff_text=raw_diff),
-            cache_dir=args.cache_dir,
-            version=__version__,
-        )
-    else:
-        report = analyze_git_diff_risk(diff_text=raw_diff)
-
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        if cache_hit:
-            print("[CACHE HIT — saved ~1,800 tokens]")
-        print(
-            f"Overall QA Risk: {report['overall_risk']} | Files Changed: {report['files_changed']} "
-            f"| Blocking: {len(report['blocking_findings'])} | Advisory: {len(report['advisory_findings'])}"
-        )
-        print(f"App files: {len(report['app_files_changed'])} | Test files: {len(report['test_files_changed'])}")
-        for item in report["blocking_findings"]:
-            print(f"  - [BLOCKING:{item['confidence']}:{item['rule']}] {item['file']} — {item['message']}")
-        for item in report["advisory_findings"]:
-            print(f"  - [ADVISORY:{item['confidence']}:{item['rule']}] {item['file']} — {item['message']}")
-
-    if args.fail_on_blocking and report["blocking_findings"]:
-        return 1
-    return 0
-
+from qa_toolbox.cli import diff_risk_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(diff_risk_main())

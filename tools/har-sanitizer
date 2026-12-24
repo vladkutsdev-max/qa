@@ -3,78 +3,12 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.har import inspect_har, sanitize_har  # noqa: E402
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Redact auth headers, cookies, tokens, and secrets from a .har file."
-    )
-    parser.add_argument("--in", dest="input_path", required=True, help="Path to input .har file")
-    parser.add_argument("--out", dest="output_path", help="Path to write sanitized .har file")
-    parser.add_argument(
-        "--extra-keys",
-        default="",
-        help="Comma-separated extra JSON/query key names to redact",
-    )
-    parser.add_argument(
-        "--inspect",
-        action="store_true",
-        help="Also report 4xx/5xx errors, slow requests, mixed content, and potential leaks",
-    )
-    parser.add_argument(
-        "--slow-ms",
-        type=float,
-        default=1000.0,
-        help="Slow request threshold in ms when --inspect is set (default: 1000)",
-    )
-    parser.add_argument("--json", action="store_true", help="Output summary as JSON")
-    args = parser.parse_args(argv)
-
-    in_path = Path(args.input_path)
-    if not in_path.is_file():
-        print(f"Error: HAR file not found: {in_path}", file=sys.stderr)
-        return 2
-
-    raw = json.loads(in_path.read_text(encoding="utf-8"))
-    extra = [k for k in args.extra_keys.split(",") if k.strip()] if args.extra_keys else None
-
-    sanitized, stats = sanitize_har(raw, extra_sensitive_keys=extra)
-    out_path = Path(args.output_path) if args.output_path else in_path.with_suffix(".sanitized.har")
-    out_path.write_text(json.dumps(sanitized, indent=2) + "\n", encoding="utf-8")
-
-    result: dict[str, object] = {"output_path": str(out_path), "stats": stats}
-    if args.inspect:
-        result["inspection"] = inspect_har(raw, slow_ms=args.slow_ms)
-
-    if args.json:
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"Sanitized HAR written to: {out_path}")
-        print(
-            f"Processed {stats['entries_processed']} entries | "
-            f"headers={stats['headers_redacted']} cookies={stats['cookies_redacted']} "
-            f"query_params={stats['query_params_redacted']} body_fields={stats['body_fields_redacted']} "
-            f"tokens={stats['tokens_redacted']}"
-        )
-        if "inspection" in result:
-            insp = result["inspection"]
-            assert isinstance(insp, dict)
-            print(
-                f"Diagnostics: http_errors={len(insp['http_errors'])} "
-                f"slow_requests={len(insp['slow_requests'])} "
-                f"mixed_content={len(insp['mixed_content'])} "
-                f"potential_leaks={len(insp['potential_leaks'])}"
-            )
-    return 0
-
+from qa_toolbox.cli import har_sanitizer_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(har_sanitizer_main())

@@ -1,4 +1,4 @@
-"""Diff-to-risk analyzer with Python AST inspection, blocking/advisory separation, and test anti-pattern scanning."""
+"""Polyglot diff-to-risk analyzer with per-hunk Python AST, JS/TS lexer, repo context, and plugin rules."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import subprocess
 import textwrap
 from pathlib import Path
 from typing import Any
+
+from .plugins import load_custom_qa_rules
 
 _TEST_FILE_RE = re.compile(
     r"(^|/)(tests?|__tests__|e2e|specs)/|\.(spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[^/]+\.py$|_test\.(py|go)$",
@@ -77,6 +79,8 @@ _ANTIPATTERN_RULES: list[tuple[str, str, re.Pattern[str]]] = [
 _SKIP_RE = re.compile(r"\b(?:test\.skip|it\.skip|pytest\.mark\.skip)\b")
 _TICKET_REF_RE = re.compile(r"(?:https?://|[A-Z]{2,}-\d+|#\d+)")
 _BLOCKING_ANTIPATTERNS = frozenset({"fixed_sleep", "fixed_sleep_ast", "focused_test", "untracked_skip"})
+_HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
+_JS_TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts", ".cjs", ".cts")
 
 
 def is_test_file(path: str) -> bool:
@@ -117,7 +121,13 @@ def _is_dynamic_sql_arg(node: ast.AST) -> bool:
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format"
 
 
-def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict[str, Any]]:
+def _analyze_python_ast(
+    source: str,
+    file_path: str,
+    is_test: bool,
+    *,
+    line_offset: int = 1,
+) -> list[dict[str, Any]]:
     """Inspect parsed Python AST nodes for SQL injection, shell=True, auth boundaries, billing float math, and test sleeps."""
     tree, parsed = _parse_python_ast_lenient(source)
     if not parsed or tree is None:
@@ -129,11 +139,11 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
     seen: set[tuple[str, int]] = set()
 
     for node in ast.walk(tree):
-        line = int(getattr(node, "lineno", 1) or 1)
+        rel_line = int(getattr(node, "lineno", 1) or 1)
+        line = max(1, line_offset + rel_line - 1)
         if isinstance(node, ast.Call):
             cname = _call_name(node)
 
-            # 1. Dynamic SQL execution (SQLi risk)
             if (
                 cname.endswith(("execute", "executemany"))
                 and node.args
@@ -155,7 +165,6 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
                     }
                 )
 
-            # 2. Shell command execution with shell=True or os.system
             if cname in {"subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_output"}:
                 shell_true = any(
                     kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True
@@ -192,7 +201,6 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
                     }
                 )
 
-            # 3. Real time.sleep() call in Python test code (ignoring comments/docstrings)
             if is_test and cname in {"time.sleep", "sleep"} and ("fixed_sleep_ast", line) not in seen:
                 seen.add(("fixed_sleep_ast", line))
                 findings.append(
@@ -209,10 +217,9 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
                     }
                 )
 
-            # 4. Route / Auth dependency markers
             if (
                 not is_test
-                and (cname == "Depends" or cname.endswith((".get", ".post", ".put", ".patch", ".delete", ".route")))
+                and (cname == "Depends" or cname.endswith((".get", ".post", ".put", ".patch", ".delete", ".route", ".query")))
                 and ("api_contract_ast", line) not in seen
             ):
                 seen.add(("api_contract_ast", line))
@@ -230,7 +237,6 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
                     }
                 )
 
-            # 5. Binary float currency rounding without Decimal
             if (
                 not is_test
                 and is_billing_ctx
@@ -257,8 +263,10 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
 
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not is_test:
             for dec in node.decorator_list:
-                dec_name = _call_name(dec) if isinstance(dec, ast.Call) else (
-                    dec.id if isinstance(dec, ast.Name) else getattr(dec, "attr", "")
+                dec_name = (
+                    _call_name(dec)
+                    if isinstance(dec, ast.Call)
+                    else (dec.id if isinstance(dec, ast.Name) else getattr(dec, "attr", ""))
                 )
                 if (
                     any(k in dec_name.lower() for k in ("login_required", "permission", "auth", "role", "admin"))
@@ -282,43 +290,327 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
     return findings
 
 
-def scan_test_antipatterns(content: str, file_path: str = "<input>") -> list[dict[str, Any]]:
-    """Scan test source text for deterministic QA anti-patterns (AST-verified for Python files)."""
-    findings: list[dict[str, Any]] = []
-    is_py = file_path.endswith(".py")
-    ast_tree, ast_ok = _parse_python_ast_lenient(content) if is_py else (None, False)
+def _strip_js_ts_comments_and_strings(source: str) -> tuple[str, list[tuple[int, str]]]:
+    """Strip JS/TS single/multi-line comments and plain string literals while preserving newlines & template bodies."""
+    out_chars: list[str] = []
+    templates: list[tuple[int, str]] = []
+    i = 0
+    n = len(source)
+    line = 1
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
 
-    if ast_ok:
-        ast_items = _analyze_python_ast(content, file_path, is_test=True)
-        for item in ast_items:
-            if item["rule"] == "fixed_sleep_ast":
+        if ch == "\n":
+            out_chars.append("\n")
+            line += 1
+            i += 1
+            continue
+
+        # Line comment //
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+
+        # Block comment /* ... */
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i < n:
+                if source[i] == "\n":
+                    out_chars.append("\n")
+                    line += 1
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    i += 2
+                    break
+                i += 1
+            continue
+
+        # Quoted strings '...' or "..."
+        if ch in {"'", '"'}:
+            quote = ch
+            buf_chars: list[str] = []
+            i += 1
+            while i < n:
+                c = source[i]
+                if c == "\\":
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                if c == "\n":
+                    out_chars.append("\n")
+                    line += 1
+                buf_chars.append(c)
+                i += 1
+            literal_txt = "".join(buf_chars)
+            if literal_txt.startswith("//"):
+                out_chars.append(f"{quote}//XPATH_LITERAL{quote}")
+            else:
+                out_chars.append(f"{quote}STR{quote}")
+            continue
+
+        # Template literal `...`
+        if ch == "`":
+            tmpl_line = line
+            buf_chars = []
+            i += 1
+            while i < n:
+                c = source[i]
+                if c == "\\":
+                    i += 2
+                    continue
+                if c == "`":
+                    i += 1
+                    break
+                if c == "\n":
+                    out_chars.append("\n")
+                    line += 1
+                buf_chars.append(c)
+                i += 1
+            templates.append((tmpl_line, "".join(buf_chars)))
+            out_chars.append("`TMPL`")
+            continue
+
+        out_chars.append(ch)
+        i += 1
+
+    return "".join(out_chars), templates
+
+
+def _line_for_pos(text: str, pos: int, line_offset: int = 1) -> int:
+    return line_offset + text.count("\n", 0, pos)
+
+
+def _analyze_js_ts_source(
+    source: str,
+    file_path: str,
+    is_test: bool,
+    *,
+    line_offset: int = 1,
+) -> list[dict[str, Any]]:
+    """Lexical JS/TS/Playwright analyzer handling comments, multi-line calls, XSS, eval, SQL templates, and routes."""
+    code_only, templates = _strip_js_ts_comments_and_strings(source)
+    findings: list[dict[str, Any]] = []
+    seen: set[tuple[str, int]] = set()
+
+    if is_test:
+        for pat, rule, sev, msg in (
+            (
+                re.compile(r"\bwaitForTimeout\s*\(", re.DOTALL),
+                "fixed_sleep",
+                "HIGH",
+                "Avoid fixed waitForTimeout/sleep calls; wait on explicit UI state or network responses.",
+            ),
+            (
+                re.compile(r"\b(?:test|it|describe)\s*\.\s*only\s*\(", re.DOTALL),
+                "focused_test",
+                "HIGH",
+                "Remove .only() before committing so CI runs the full suite.",
+            ),
+        ):
+            for m in pat.finditer(code_only):
+                ln = _line_for_pos(code_only, m.start(), line_offset)
+                if (rule, ln) not in seen:
+                    seen.add((rule, ln))
+                    findings.append(
+                        {
+                            "source": "ts_lexer",
+                            "rule": rule,
+                            "file": file_path,
+                            "line": ln,
+                            "severity": sev,
+                            "enforcement": "blocking",
+                            "confidence": "ast",
+                            "risk_tags": ["flake_risk"],
+                            "message": msg,
+                        }
+                    )
+
+        # Preserve ticket checks for .skip calls on original lines excluding comments
+        for idx, raw_line in enumerate(source.splitlines()):
+            ln = line_offset + idx
+            stripped = raw_line.strip()
+            if stripped.startswith(("//", "/*", "*")):
+                continue
+            if _SKIP_RE.search(raw_line) and not _TICKET_REF_RE.search(raw_line) and ("untracked_skip", ln) not in seen:
+                seen.add(("untracked_skip", ln))
                 findings.append(
                     {
+                        "source": "ts_lexer",
+                        "rule": "untracked_skip",
                         "file": file_path,
-                        "line": item["line"],
-                        "rule": "fixed_sleep",
-                        "message": item["message"],
-                        "snippet": f"AST:{item['rule']} (line {item['line']})",
+                        "line": ln,
+                        "severity": "HIGH",
+                        "enforcement": "blocking",
+                        "confidence": "ast",
+                        "risk_tags": ["flake_risk"],
+                        "message": "Skipped test lacks a linked ticket/issue reference (e.g., JIRA-123 or #42).",
                     }
                 )
-        # Still inspect decorators / pytest.mark.skip cleanly via AST FunctionDefs
-        if ast_tree is not None:
-            raw_lines = content.splitlines()
-            for node in ast.walk(ast_tree):
-                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                    for dec in node.decorator_list:
-                        dec_line = int(getattr(dec, "lineno", 1) or 1)
-                        line_txt = raw_lines[dec_line - 1].strip() if 1 <= dec_line <= len(raw_lines) else ""
-                        if "pytest.mark.skip" in line_txt and not _TICKET_REF_RE.search(line_txt):
-                            findings.append(
-                                {
-                                    "file": file_path,
-                                    "line": dec_line,
-                                    "rule": "untracked_skip",
-                                    "message": "Skipped test lacks a linked ticket/issue reference (e.g., JIRA-123 or #42).",
-                                    "snippet": line_txt[:140],
-                                }
-                            )
+            if re.search(r"""(?:locator|xpath)\s*\(\s*['"]//""", raw_line) and ("brittle_xpath", ln) not in seen:
+                seen.add(("brittle_xpath", ln))
+                findings.append(
+                    {
+                        "source": "ts_lexer",
+                        "rule": "brittle_xpath",
+                        "file": file_path,
+                        "line": ln,
+                        "severity": "MEDIUM",
+                        "enforcement": "advisory",
+                        "confidence": "ast",
+                        "risk_tags": ["flake_risk"],
+                        "message": "Prefer semantic locators (getByRole/getByLabel) over deep XPath selectors.",
+                    }
+                )
+        return findings
+
+    # Application JS/TS code analysis
+    for pat, rule, sev, enf, rtag, msg in (
+        (
+            re.compile(r"\b(?:eval|new\s+Function)\s*\("),
+            "code_injection_ts",
+            "CRITICAL",
+            "blocking",
+            "command_execution",
+            "Dynamic eval()/Function() detected in JS/TS code.",
+        ),
+        (
+            re.compile(r"(?:dangerouslySetInnerHTML|\.innerHTML\s*=)"),
+            "dom_xss_risk_ts",
+            "HIGH",
+            "blocking",
+            "web_security",
+            "Unescaped HTML sink (dangerouslySetInnerHTML/innerHTML) detected; verify XSS sanitization tests.",
+        ),
+        (
+            re.compile(r"(?:\b(?:router|app)\s*\.\s*(?:get|post|put|patch|delete)|@(?:Get|Post|Put|Patch|Delete))\s*\("),
+            "api_contract_ts",
+            "HIGH",
+            "advisory",
+            "api_contract",
+            "JS/TS route handler signature changed; verify auth & negative boundary tests.",
+        ),
+    ):
+        for m in pat.finditer(code_only):
+            ln = _line_for_pos(code_only, m.start(), line_offset)
+            if (rule, ln) not in seen:
+                seen.add((rule, ln))
+                findings.append(
+                    {
+                        "source": "ts_lexer",
+                        "rule": rule,
+                        "file": file_path,
+                        "line": ln,
+                        "severity": sev,
+                        "enforcement": enf,
+                        "confidence": "ast",
+                        "risk_tags": [rtag],
+                        "message": msg,
+                    }
+                )
+
+    for t_line_rel, t_body in templates:
+        if re.search(r"\b(?:SELECT|INSERT|UPDATE|DELETE)\b", t_body, re.IGNORECASE) and "${" in t_body:
+            ln = line_offset + t_line_rel - 1
+            if ("sql_injection_ts", ln) not in seen:
+                seen.add(("sql_injection_ts", ln))
+                findings.append(
+                    {
+                        "source": "ts_lexer",
+                        "rule": "sql_injection_ts",
+                        "file": file_path,
+                        "line": ln,
+                        "severity": "CRITICAL",
+                        "enforcement": "blocking",
+                        "confidence": "ast",
+                        "risk_tags": ["db_security"],
+                        "message": "Dynamic SQL template literal interpolation (${...}) in JS/TS code; use parameterized queries.",
+                    }
+                )
+
+    return findings
+
+
+def _python_changed_lines_only_docstrings(full_source: str, changed_line_numbers: set[int]) -> bool:
+    """Return True if a valid Python file changed ONLY within string/docstring AST nodes on those lines."""
+    if not changed_line_numbers:
+        return False
+    try:
+        tree = ast.parse(full_source)
+    except SyntaxError:
+        return False
+
+    doc_lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            start = int(getattr(node, "lineno", 0) or 0)
+            end = int(getattr(node, "end_lineno", start) or start)
+            doc_lines.update(range(start, end + 1))
+
+    raw_lines = full_source.splitlines()
+    for ln in changed_line_numbers:
+        if ln in doc_lines:
+            continue
+        if 1 <= ln <= len(raw_lines):
+            stripped = raw_lines[ln - 1].strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+        return False
+    return True
+
+
+def scan_test_antipatterns(content: str, file_path: str = "<input>") -> list[dict[str, Any]]:
+    """Scan test source text for deterministic QA anti-patterns (AST/lexer-verified for Python and JS/TS)."""
+    findings: list[dict[str, Any]] = []
+    if file_path.endswith(".py"):
+        ast_tree, ast_ok = _parse_python_ast_lenient(content)
+        if ast_ok:
+            ast_items = _analyze_python_ast(content, file_path, is_test=True)
+            for item in ast_items:
+                if item["rule"] == "fixed_sleep_ast":
+                    findings.append(
+                        {
+                            "file": file_path,
+                            "line": item["line"],
+                            "rule": "fixed_sleep",
+                            "message": item["message"],
+                            "snippet": f"AST:{item['rule']} (line {item['line']})",
+                        }
+                    )
+            if ast_tree is not None:
+                raw_lines = content.splitlines()
+                for node in ast.walk(ast_tree):
+                    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                        for dec in node.decorator_list:
+                            dec_line = int(getattr(dec, "lineno", 1) or 1)
+                            line_txt = raw_lines[dec_line - 1].strip() if 1 <= dec_line <= len(raw_lines) else ""
+                            if "pytest.mark.skip" in line_txt and not _TICKET_REF_RE.search(line_txt):
+                                findings.append(
+                                    {
+                                        "file": file_path,
+                                        "line": dec_line,
+                                        "rule": "untracked_skip",
+                                        "message": "Skipped test lacks a linked ticket/issue reference (e.g., JIRA-123 or #42).",
+                                        "snippet": line_txt[:140],
+                                    }
+                                )
+            return findings
+
+    if file_path.endswith(_JS_TS_SUFFIXES):
+        lex_items = _analyze_js_ts_source(content, file_path, is_test=True)
+        for item in lex_items:
+            findings.append(
+                {
+                    "file": file_path,
+                    "line": item["line"],
+                    "rule": item["rule"],
+                    "message": item["message"],
+                    "snippet": f"LEXER:{item['rule']} (line {item['line']})",
+                }
+            )
         return findings
 
     for line_no, line in enumerate(content.splitlines(), start=1):
@@ -366,30 +658,56 @@ def analyze_git_diff_risk(
     diff_text: str | None = None,
     repo_path: str | Path | None = None,
     base_ref: str = "HEAD",
+    extra_rules: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Analyze a unified diff with AST + heuristic inspection, returning blocking vs advisory findings."""
+    """Analyze a unified diff with per-hunk AST + JS/TS lexer + heuristics + community plugin rules."""
     if diff_text is None:
         if not repo_path:
             raise ValueError("Provide either 'diff_text' or 'repo_path'.")
         diff_text = _load_git_diff(Path(repo_path), base_ref)
 
+    plugin_rules = list(extra_rules) if extra_rules is not None else load_custom_qa_rules(repo_path=repo_path)
+
     files: dict[str, dict[str, Any]] = {}
     current_file: str | None = None
+    active_hunk: dict[str, Any] | None = None
+    next_line_no = 1
+
+    def _ensure_file(path_key: str) -> None:
+        if path_key not in files:
+            files[path_key] = {"added_lines": [], "added_line_numbers": [], "hunks": [], "risk_tags": []}
 
     for line in diff_text.splitlines():
         if line.startswith("diff --git "):
             parts = line.split(" b/", 1)
             current_file = parts[1].strip() if len(parts) == 2 else None
-            if current_file and current_file not in files:
-                files[current_file] = {"added_lines": [], "risk_tags": []}
+            active_hunk = None
+            if current_file:
+                _ensure_file(current_file)
             continue
         if line.startswith("+++ b/"):
             current_file = line[6:].strip()
-            if current_file and current_file not in files:
-                files[current_file] = {"added_lines": [], "risk_tags": []}
+            active_hunk = None
+            if current_file:
+                _ensure_file(current_file)
+            continue
+        hm = _HUNK_HEADER_RE.match(line)
+        if hm and current_file:
+            next_line_no = int(hm.group(1))
+            active_hunk = {"start_line": next_line_no, "lines": []}
+            files[current_file]["hunks"].append(active_hunk)
             continue
         if line.startswith("+") and not line.startswith("+++") and current_file:
-            files[current_file]["added_lines"].append(line[1:])
+            content_line = line[1:]
+            files[current_file]["added_lines"].append(content_line)
+            files[current_file]["added_line_numbers"].append(next_line_no)
+            if active_hunk is None:
+                active_hunk = {"start_line": next_line_no, "lines": []}
+                files[current_file]["hunks"].append(active_hunk)
+            active_hunk["lines"].append(content_line)
+            next_line_no += 1
+        elif line.startswith(" ") and current_file:
+            next_line_no += 1
 
     high_risk_areas: list[dict[str, Any]] = []
     test_files_changed: list[str] = []
@@ -398,25 +716,55 @@ def analyze_git_diff_risk(
     secret_alerts: list[dict[str, Any]] = []
     blocking_findings: list[dict[str, Any]] = []
     advisory_findings: list[dict[str, Any]] = []
+    doc_only_files: set[str] = set()
 
     severity_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
     overall_severity = "LOW"
+    repo_dir = Path(repo_path).resolve() if repo_path else None
 
     for fpath, info in sorted(files.items()):
         is_test = is_test_file(fpath)
+        is_doc_ext = fpath.lower().endswith((".md", ".rst", ".txt"))
+
+        # Full-file docstring context check when local repo is available on disk
+        is_doc_only_change = is_doc_ext
+        if not is_test and not is_doc_ext and fpath.endswith(".py") and repo_dir is not None:
+            candidate = repo_dir / fpath
+            if candidate.is_file():
+                try:
+                    full_src = candidate.read_text(encoding="utf-8")
+                    if _python_changed_lines_only_docstrings(full_src, set(info["added_line_numbers"])):
+                        is_doc_only_change = True
+                        doc_only_files.add(fpath)
+                except OSError:
+                    pass
+
         if is_test:
             test_files_changed.append(fpath)
-        elif not fpath.lower().endswith((".md", ".rst", ".txt")):
+        elif not is_doc_only_change:
             app_files_changed.append(fpath)
 
         matched_tags: list[str] = []
         file_severity = "LOW"
         file_confidence = "heuristic"
 
+        hunks = info["hunks"] or [{"start_line": 1, "lines": info["added_lines"]}]
         added_block = "\n".join(info["added_lines"])
-        ast_findings = _analyze_python_ast(added_block, fpath, is_test=is_test) if fpath.endswith(".py") else []
 
-        if not is_test:
+        ast_findings: list[dict[str, Any]] = []
+        if fpath.endswith(".py") and not is_doc_only_change:
+            # Parse per hunk first so an isolated syntax fragment does not abort AST on sibling hunks
+            for hk in hunks:
+                hk_text = "\n".join(hk["lines"])
+                ast_findings.extend(_analyze_python_ast(hk_text, fpath, is_test=is_test, line_offset=hk["start_line"]))
+            if not ast_findings and added_block and len(hunks) > 1:
+                ast_findings.extend(_analyze_python_ast(added_block, fpath, is_test=is_test, line_offset=hunks[0]["start_line"]))
+        elif fpath.endswith(_JS_TS_SUFFIXES):
+            for hk in hunks:
+                hk_text = "\n".join(hk["lines"])
+                ast_findings.extend(_analyze_js_ts_source(hk_text, fpath, is_test=is_test, line_offset=hk["start_line"]))
+
+        if not is_test and not is_doc_only_change:
             for tag, sev, regex in _RISK_RULES:
                 match_target = _AUTHOR_FP_RE.sub("/", fpath) if tag == "auth_rbac" else fpath
                 if regex.search(match_target):
@@ -425,38 +773,59 @@ def analyze_git_diff_risk(
                         file_severity = sev
 
             for item in ast_findings:
+                finding_obj = {
+                    "source": item["source"],
+                    "rule": item["rule"],
+                    "file": fpath,
+                    "line": item.get("line", 1),
+                    "severity": item["severity"],
+                    "enforcement": item["enforcement"],
+                    "confidence": "ast",
+                    "message": item["message"],
+                }
                 if item["enforcement"] == "blocking":
-                    blocking_findings.append(
-                        {
-                            "source": item["source"],
-                            "rule": item["rule"],
-                            "file": fpath,
-                            "severity": item["severity"],
-                            "enforcement": "blocking",
-                            "confidence": "ast",
-                            "message": item["message"],
-                        }
-                    )
+                    blocking_findings.append(finding_obj)
                     if severity_rank[item["severity"]] > severity_rank[overall_severity]:
                         overall_severity = item["severity"]
                 else:
-                    advisory_findings.append(
-                        {
-                            "source": item["source"],
-                            "rule": item["rule"],
-                            "file": fpath,
-                            "severity": item["severity"],
-                            "enforcement": "advisory",
-                            "confidence": "ast",
-                            "message": item["message"],
-                        }
-                    )
+                    advisory_findings.append(finding_obj)
                 file_confidence = "ast"
                 for rtag in item.get("risk_tags", []):
                     if rtag not in matched_tags:
                         matched_tags.append(rtag)
                 if severity_rank[item["severity"]] > severity_rank[file_severity]:
                     file_severity = item["severity"]
+
+            # Custom community plugin rules
+            for prule in plugin_rules:
+                matched_line: int | None = None
+                if prule["scope"] == "path" and prule["pattern"].search(fpath):
+                    matched_line = 1
+                elif prule["scope"] == "added_line":
+                    for lidx, added_ln in enumerate(info["added_lines"]):
+                        if prule["pattern"].search(added_ln):
+                            ln_nums = info["added_line_numbers"]
+                            matched_line = ln_nums[lidx] if lidx < len(ln_nums) else 1
+                            break
+                if matched_line is not None:
+                    tag = prule["tag"]
+                    if tag not in matched_tags:
+                        matched_tags.append(tag)
+                    if severity_rank[prule["severity"]] > severity_rank[file_severity]:
+                        file_severity = prule["severity"]
+                    bucket = blocking_findings if prule["enforcement"] == "blocking" else advisory_findings
+                    bucket.append(
+                        {
+                            "source": prule["source"],
+                            "rule": prule["id"],
+                            "file": fpath,
+                            "line": matched_line,
+                            "severity": prule["severity"],
+                            "enforcement": prule["enforcement"],
+                            "confidence": "heuristic",
+                            "message": prule["message"],
+                        }
+                    )
 
             if matched_tags:
                 high_risk_areas.append(
@@ -474,6 +843,7 @@ def analyze_git_diff_risk(
                             "source": "path_heuristic",
                             "rule": f"path_{matched_tags[0]}",
                             "file": fpath,
+                            "line": 1,
                             "severity": file_severity,
                             "enforcement": "advisory",
                             "confidence": "heuristic",
@@ -484,24 +854,33 @@ def analyze_git_diff_risk(
                     overall_severity = file_severity
 
         if is_test and added_block:
-            found_aps = scan_test_antipatterns(added_block, file_path=fpath)
+            found_aps: list[dict[str, Any]] = []
+            for hk in hunks:
+                hk_aps = scan_test_antipatterns("\n".join(hk["lines"]), file_path=fpath)
+                for ap in hk_aps:
+                    ap["line"] = hk["start_line"] + int(ap["line"]) - 1
+                    found_aps.append(ap)
             antipatterns.extend(found_aps)
             for ap in found_aps:
                 is_blk = ap["rule"] in _BLOCKING_ANTIPATTERNS
+                is_structured = str(ap["snippet"]).startswith(("AST:", "LEXER:"))
                 target_bucket = blocking_findings if is_blk else advisory_findings
                 target_bucket.append(
                     {
-                        "source": "ast_analyzer" if str(ap["snippet"]).startswith("AST:") else "test_antipattern",
+                        "source": "ts_lexer" if str(ap["snippet"]).startswith("LEXER:") else ("ast_analyzer" if is_structured else "test_antipattern"),
                         "rule": ap["rule"],
                         "file": fpath,
+                        "line": ap["line"],
                         "severity": "HIGH" if is_blk else "MEDIUM",
                         "enforcement": "blocking" if is_blk else "advisory",
-                        "confidence": "ast" if str(ap["snippet"]).startswith("AST:") else "heuristic",
+                        "confidence": "ast" if is_structured else "heuristic",
                         "message": ap["message"],
                     }
                 )
 
-        for line in info["added_lines"]:
+        for idx, line in enumerate(info["added_lines"]):
+            ln_nums = info["added_line_numbers"]
+            ln_num = ln_nums[idx] if idx < len(ln_nums) else 1
             for secret_kind, pat in _SECRET_PATTERNS:
                 if pat.search(line):
                     secret_alerts.append({"file": fpath, "type": secret_kind})
@@ -510,6 +889,7 @@ def analyze_git_diff_risk(
                             "source": "secret_scan",
                             "rule": f"secret_{secret_kind}",
                             "file": fpath,
+                            "line": ln_num,
                             "severity": "CRITICAL",
                             "enforcement": "blocking",
                             "confidence": "heuristic",
@@ -527,6 +907,7 @@ def analyze_git_diff_risk(
                 "source": "coverage_heuristic",
                 "rule": "missing_test_changes",
                 "file": app_files_changed[0],
+                "line": 1,
                 "severity": "MEDIUM",
                 "enforcement": "advisory",
                 "confidence": "heuristic",
@@ -560,6 +941,7 @@ def analyze_diff_risk(
     diff_text: str | None = None,
     repo_path: str | Path | None = None,
     base_ref: str = "HEAD",
+    extra_rules: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Clean public library alias for analyze_git_diff_risk()."""
-    return analyze_git_diff_risk(diff_text=diff_text, repo_path=repo_path, base_ref=base_ref)
+    return analyze_git_diff_risk(diff_text=diff_text, repo_path=repo_path, base_ref=base_ref, extra_rules=extra_rules)

@@ -1,42 +1,14 @@
 #!/usr/bin/env python3
-"""Summarize JUnit XML or Playwright JSON test reports with failure clustering."""
+"""Summarize JUnit XML or Playwright JSON test reports with failure clustering and OTel trace correlation."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.reports import format_markdown_summary, summarize_report  # noqa: E402
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Summarize JUnit XML or Playwright JSON reports and cluster failures."
-    )
-    parser.add_argument("--input", required=True, help="Path to JUnit XML or Playwright JSON report")
-    parser.add_argument("--format", choices=["junit", "playwright"], help="Force report format")
-    parser.add_argument("--markdown", action="store_true", help="Output Markdown summary")
-    parser.add_argument(
-        "--fail-on-error",
-        action="store_true",
-        help="Exit with status 1 when failed test count > 0",
-    )
-    args = parser.parse_args(argv)
-
-    summary = summarize_report(args.input, format_hint=args.format)
-    if args.markdown:
-        print(format_markdown_summary(summary), end="")
-    else:
-        print(json.dumps(summary, indent=2))
-
-    if args.fail_on_error and summary["failed"] > 0:
-        return 1
-    return 0
-
+from qa_toolbox.cli import report_summary_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(report_summary_main())

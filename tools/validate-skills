@@ -3,37 +3,12 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.skills_lint import validate_skills_dir  # noqa: E402
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Validate SKILL.md folders against the Agent Skills (agentskills.io) spec."
-    )
-    parser.add_argument("skills_dir", nargs="?", default="skills", help="Path to skills root directory")
-    parser.add_argument("--json", action="store_true", help="Output validation results as JSON")
-    args = parser.parse_args(argv)
-
-    report = validate_skills_dir(args.skills_dir)
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        for item in report["results"]:
-            status = "PASS" if item["valid"] else "FAIL"
-            print(f"[{status}] {item['skill']}")
-            for err in item["errors"]:
-                print(f"  - {err}")
-        print(f"\nChecked {report['skills_checked']} skill(s); valid={report['valid']}")
-
-    return 0 if report["valid"] else 1
-
+from qa_toolbox.cli import validate_skills_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(validate_skills_main())

@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "healthcare_phi_surface",
+      "tag": "healthcare_pii",
+      "severity": "CRITICAL",
+      "enforcement": "advisory",
+      "scope": "added_line",
+      "pattern": "\\b(?:ssn|dob|medical_record|patient_id|phi|hipaa)\\b",
+      "message": "PHI/PII healthcare identifier touched in diff; verify sanitization and 403 tenant isolation tests."
+    },
+    {
+      "id": "magento_webapi_acl",
+      "tag": "auth_rbac",
+      "severity": "HIGH",
+      "enforcement": "advisory",
+      "scope": "path",
+      "pattern": "etc/(?:webapi|acl)\\.xml$",
+      "message": "Magento WebAPI or ACL definition modified; verify resource authorization tests."
+    }
+  ]
+}
