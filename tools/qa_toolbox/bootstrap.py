@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ._paths import resolve_qa_root
 from .skills_lint import validate_skills_dir
 
 
@@ -56,6 +57,10 @@ def detect_project_profile(target_dir: str | Path) -> dict[str, Any]:
     ) or any(root.glob("**/openapi*.y*ml"))
     has_api_node = any(dep in pkg_deps for dep in ("express", "fastify", "@nestjs/core", "hono", "koa"))
     has_k6 = (root / "k6").is_dir() or any(root.glob("*.k6.js"))
+    has_php_magento = (root / "composer.json").is_file() or (root / "app" / "code").is_dir()
+    has_dotnet = any(root.glob("*.sln")) or any(root.glob("*.csproj")) or any(root.glob("*/*.csproj"))
+    has_java = (root / "pom.xml").is_file() or (root / "build.gradle").is_file() or (root / "build.gradle.kts").is_file()
+    has_go = (root / "go.mod").is_file()
 
     if has_playwright:
         signals.append("playwright")
@@ -70,6 +75,18 @@ def detect_project_profile(target_dir: str | Path) -> dict[str, Any]:
         if not (root / "pyproject.toml").is_file() and not (root / "tests").is_dir():
             templates.append("api-pytest")
 
+    if has_php_magento:
+        signals.append("php/magento")
+        skills.extend(["playwright-e2e", "api-contract-audit"])
+    if has_dotnet:
+        signals.append("dotnet")
+    if has_java:
+        signals.append("java")
+        skills.append("api-contract-audit")
+    if has_go:
+        signals.append("go")
+        skills.append("api-contract-audit")
+
     if has_openapi:
         signals.append("openapi")
     if has_api_node:
@@ -82,7 +99,6 @@ def detect_project_profile(target_dir: str | Path) -> dict[str, Any]:
     if not (root / ".github" / "workflows").is_dir():
         templates.append("github-actions")
 
-    # Preserve order and deduplicate
     dedup_skills = list(dict.fromkeys(skills))
     dedup_templates = list(dict.fromkeys(templates))
 
@@ -141,9 +157,9 @@ def _check_mcp_handshake(server_script: Path) -> tuple[bool, str]:
         return False, f"Handshake failed: {exc}"
 
 
-def run_doctor(qa_root: str | Path, target_dir: str | Path = ".") -> dict[str, Any]:
+def run_doctor(qa_root: str | Path | None = None, target_dir: str | Path = ".") -> dict[str, Any]:
     """Run health checks on the QA toolkit environment and target workspace hygiene."""
-    qa_path = Path(qa_root).resolve()
+    qa_path = resolve_qa_root(qa_root)
     target_path = Path(target_dir).resolve()
     checks: list[dict[str, Any]] = []
 

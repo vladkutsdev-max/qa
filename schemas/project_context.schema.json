@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QAProjectContextProfile",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "target_dir",
+    "detected_stacks",
+    "domain_packs",
+    "extracted_endpoints",
+    "extracted_models",
+    "test_commands",
+    "openapi_specs",
+    "mcp_tools",
+    "generated_skills"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "target_dir": { "type": "string" },
+    "detected_stacks": { "type": "array", "items": { "type": "string" } },
+    "domain_packs": { "type": "array", "items": { "type": "string" } },
+    "extracted_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["method", "path", "source_file"],
+        "properties": {
+          "method": { "type": "string" },
+          "path": { "type": "string" },
+          "source_file": { "type": "string" }
+        }
+      }
+    },
+    "extracted_models": { "type": "array", "items": { "type": "string" } },
+    "test_commands": { "type": "array", "items": { "type": "string" } },
+    "openapi_specs": { "type": "array", "items": { "type": "string" } },
+    "mcp_tools": { "type": "array", "items": { "type": "string" } },
+    "generated_skills": { "type": "array", "items": { "type": "string" } }
+  }
+}

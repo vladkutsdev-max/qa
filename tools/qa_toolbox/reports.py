@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from .telemetry import correlate_failures_with_traces, extract_har_traces, extract_trace_ids_from_text
+
 _UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 _HEX_RE = re.compile(r"\b0x[0-9a-fA-F]+\b")
 _ISO_TS_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?")
@@ -49,10 +51,15 @@ def _build_summary(
     )[:10]
 
     clusters: dict[str, dict[str, Any]] = {}
+    all_trace_ids: list[str] = []
     for rec in records:
         if rec["status"] != "failed":
             continue
         msg = rec.get("error") or "Unknown failure"
+        tids = extract_trace_ids_from_text(msg)
+        for tid in tids:
+            if tid not in all_trace_ids:
+                all_trace_ids.append(tid)
         sig = normalize_error_signature(msg)
         if sig not in clusters:
             clusters[sig] = {
@@ -60,9 +67,13 @@ def _build_summary(
                 "count": 0,
                 "sample_error": msg[:500],
                 "tests": [],
+                "trace_ids": [],
             }
         clusters[sig]["count"] += 1
         clusters[sig]["tests"].append(rec["name"])
+        for tid in tids:
+            if tid not in clusters[sig]["trace_ids"]:
+                clusters[sig]["trace_ids"].append(tid)
 
     sorted_clusters = sorted(clusters.values(), key=lambda c: c["count"], reverse=True)
 
@@ -74,6 +85,7 @@ def _build_summary(
         "flaky": flaky,
         "skipped": skipped,
         "duration_ms": duration_ms,
+        "trace_ids": all_trace_ids,
         "slowest_tests": slowest,
         "failure_clusters": sorted_clusters,
     }
@@ -265,6 +277,10 @@ def format_markdown_summary(summary: dict[str, Any]) -> str:
             lines.append(f"| {cluster['count']} | `{sig}` | {sample_tests} |")
         lines.append("")
 
+    if summary.get("trace_ids"):
+        t_preview = ", ".join(f"`{t}`" for t in summary["trace_ids"][:5])
+        lines.extend([f"- **Correlated Trace IDs:** {t_preview}", ""])
+
     slowest = summary.get("slowest_tests") or []
     if slowest:
         lines.append("### Slowest Tests")
@@ -277,3 +293,38 @@ def format_markdown_summary(summary: dict[str, Any]) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+def summarize_report_with_traces(
+    file_path: str | Path,
+    *,
+    har_path: str | Path | None = None,
+    spans_path: str | Path | None = None,
+    format_hint: str | None = None,
+) -> dict[str, Any]:
+    """Summarize test report and correlate failing test trace IDs with HAR captures and OTLP spans."""
+    fmt, records, total_duration_ms = parse_report_records(file_path, format_hint=format_hint)
+    summary = _build_summary(fmt, records, total_duration_ms)
+
+    har_traces: list[dict[str, Any]] = []
+    if har_path is not None and Path(har_path).is_file():
+        har_data = json.loads(Path(har_path).read_text(encoding="utf-8"))
+        har_traces = extract_har_traces(har_data)
+
+    otel_spans: list[dict[str, Any]] = []
+    if spans_path is not None and Path(spans_path).is_file():
+        for raw_line in Path(spans_path).read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                otel_spans.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+
+    summary["trace_correlation"] = correlate_failures_with_traces(
+        records,
+        har_traces=har_traces,
+        otel_spans=otel_spans,
+    )
+    return summary

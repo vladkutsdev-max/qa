@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QAAgentOutputEnvelope",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "skill",
+    "summary",
+    "risk_level",
+    "findings",
+    "human_review_required"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "skill": { "type": "string" },
+    "model_id": { "type": "string" },
+    "trace_id": { "type": "string" },
+    "summary": { "type": "string" },
+    "risk_level": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+    "human_review_required": { "type": "boolean" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "category", "severity", "summary"],
+        "properties": {
+          "file": { "type": "string" },
+          "category": { "type": "string" },
+          "severity": { "type": "string" },
+          "summary": { "type": "string" },
+          "cited_symbol": { "type": "string" },
+          "line": { "type": "integer", "minimum": 1 },
+          "evidence_trace_id": { "type": "string" }
+        }
+      }
+    }
+  }
+}

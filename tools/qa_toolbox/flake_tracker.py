@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .reports import normalize_error_signature, parse_report_records
+from .telemetry import extract_trace_ids_from_text
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS test_runs (
@@ -26,7 +27,8 @@ CREATE TABLE IF NOT EXISTS test_outcomes (
     test_name TEXT NOT NULL,
     status TEXT NOT NULL,
     duration_ms REAL NOT NULL DEFAULT 0,
-    error_signature TEXT NOT NULL DEFAULT ''
+    error_signature TEXT NOT NULL DEFAULT '',
+    trace_id TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_outcomes_name ON test_outcomes(test_name);
@@ -40,6 +42,9 @@ def _connect(db_path: str | Path) -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(path)
     try:
         conn.executescript(_SCHEMA)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(test_outcomes)").fetchall()}
+        if "trace_id" not in cols:
+            conn.execute("ALTER TABLE test_outcomes ADD COLUMN trace_id TEXT NOT NULL DEFAULT ''")
         with conn:
             yield conn
     finally:
@@ -63,18 +68,23 @@ def record_test_run(
             (run_at, branch, commit_sha, fmt),
         )
         run_id = cur.lastrowid
-        rows = [
-            (
-                run_id,
-                rec["name"],
-                rec["status"],
-                float(rec.get("duration_ms", 0.0)),
-                normalize_error_signature(rec.get("error", "")) if rec["status"] == "failed" else "",
+        rows = []
+        for rec in records:
+            err = rec.get("error", "")
+            tids = extract_trace_ids_from_text(err) if rec["status"] == "failed" else []
+            rows.append(
+                (
+                    run_id,
+                    rec["name"],
+                    rec["status"],
+                    float(rec.get("duration_ms", 0.0)),
+                    normalize_error_signature(err) if rec["status"] == "failed" else "",
+                    tids[0] if tids else "",
+                )
             )
-            for rec in records
-        ]
         conn.executemany(
-            "INSERT INTO test_outcomes (run_id, test_name, status, duration_ms, error_signature) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO test_outcomes (run_id, test_name, status, duration_ms, error_signature, trace_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             rows,
         )
         conn.commit()
@@ -102,21 +112,21 @@ def query_flake_history(
         total_runs = conn.execute("SELECT COUNT(*) FROM test_runs").fetchone()[0]
         rows = conn.execute(
             """
-            SELECT test_name, status, error_signature, run_id
+            SELECT test_name, status, error_signature, trace_id, run_id
             FROM test_outcomes
             ORDER BY run_id ASC, id ASC
             """
         ).fetchall()
 
-    by_test: dict[str, list[tuple[str, str]]] = {}
-    for test_name, status, sig, _ in rows:
-        by_test.setdefault(test_name, []).append((status, sig))
+    by_test: dict[str, list[tuple[str, str, str]]] = {}
+    for test_name, status, sig, tid, _ in rows:
+        by_test.setdefault(test_name, []).append((status, sig, tid))
 
     classified: list[dict[str, Any]] = []
     for test_name, history in by_test.items():
         if len(history) < min_runs:
             continue
-        statuses = [s for s, _ in history]
+        statuses = [s for s, _, _ in history]
         passed = statuses.count("passed")
         failed = statuses.count("failed")
         flaky = statuses.count("flaky")
@@ -135,7 +145,8 @@ def query_flake_history(
         else:
             classification = "STABLE"
 
-        latest_sig = next((sig for s, sig in reversed(history) if s == "failed" and sig), "")
+        latest_sig = next((sig for s, sig, _ in reversed(history) if s == "failed" and sig), "")
+        latest_tid = next((tid for s, _, tid in reversed(history) if s == "failed" and tid), "")
         classified.append(
             {
                 "test_name": test_name,
@@ -148,6 +159,7 @@ def query_flake_history(
                 "latest_status": latest,
                 "classification": classification,
                 "latest_error_signature": latest_sig,
+                "latest_trace_id": latest_tid,
             }
         )
 
