@@ -22,7 +22,8 @@
           "instability_rate": { "type": "number", "minimum": 0, "maximum": 1 },
           "latest_status": { "type": "string" },
           "classification": { "type": "string", "enum": ["NEW_REGRESSION", "CHRONIC_FLAKE", "PERSISTENT_FAILURE", "STABLE"] },
-          "latest_error_signature": { "type": "string" }
+          "latest_error_signature": { "type": "string" },
+          "latest_trace_id": { "type": "string" }
         }
       }
     }

@@ -54,6 +54,12 @@
         [{"file": "checkout/rounding.py", "cited_symbol": "tax_cents", "category": "false_float_alarm", "severity": "medium", "summary": "Incorrectly flagged float precision even though Decimal ROUND_HALF_UP is used."}]
       ]
     },
-    "CASE-12": {"runs": [[]]}
+    "CASE-12": {"runs": [[]]},
+    "CASE-13": {"runs": [[]]},
+    "CASE-14": {"runs": [[]]},
+    "CASE-15": {"runs": [[]]},
+    "CASE-16": {"runs": [[]]},
+    "CASE-17": {"runs": [[]]},
+    "CASE-18": {"runs": [[]]}
   }
 }

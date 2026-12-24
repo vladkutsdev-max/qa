@@ -16,12 +16,13 @@ permissions:
 
 concurrency:
   group: demo-pages-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   restful-booker-api:
     name: Restful-Booker API + SQL
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +43,7 @@ jobs:
   e2e-checkout-workflow:
     name: End-to-End Checkout Workflow (Real orders.db SQL)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -58,6 +60,7 @@ jobs:
   saucedemo-playwright:
     name: SauceDemo Playwright E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +71,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: examples/saucedemo-playwright/package-lock.json
 
       - name: Install dependencies & Chromium
         working-directory: examples/saucedemo-playwright
@@ -105,12 +110,15 @@ jobs:
   flake-healing:
     name: Flake-Healing 30/30 Proof (3 Classes x 10 Repeats)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: examples/flake-healing/package-lock.json
 
       - name: Install dependencies & Chromium
         working-directory: examples/flake-healing
@@ -129,6 +137,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [saucedemo-playwright]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

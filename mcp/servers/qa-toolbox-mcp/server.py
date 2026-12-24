@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency stdio MCP server exposing deterministic QA engineering tools."""
+"""Protocol-complete local MCP stdio server exposing deterministic QA tools, resources, and prompts."""
 
 from __future__ import annotations
 
@@ -9,23 +9,23 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_REPO_ROOT / "tools"))
+_SCRIPT_PATH = Path(__file__).resolve()
+_REPO_ROOT = _SCRIPT_PATH.parents[3]
+if (_REPO_ROOT / "tools" / "qa_toolbox").is_dir():
+    sys.path.insert(0, str(_REPO_ROOT / "tools"))
 
-from qa_toolbox import (
-    VALID_CATEGORIES,
-    __version__,
-    analyze_git_diff_risk,
-    compare_openapi_files,
-    evaluate_run_budget,
-    generate_edge_cases,
-    inspect_har,
-    query_flake_history,
-    record_test_run,
-    sanitize_har,
-    summarize_report,
-    validate_skills_dir,
-)
+from qa_toolbox import __version__
+from qa_toolbox._paths import resolve_qa_root
+from qa_toolbox.contract_diff import compare_openapi_files, generate_contract_test_vectors, parse_openapi_text
+from qa_toolbox.cost_tracker import evaluate_run_budget
+from qa_toolbox.diff_risk import analyze_git_diff_risk
+from qa_toolbox.flake_tracker import query_flake_history, record_test_run
+from qa_toolbox.har import inspect_har, sanitize_har
+from qa_toolbox.onboard import onboard_repository
+from qa_toolbox.reports import summarize_report, summarize_report_with_traces
+from qa_toolbox.sarif import contract_diff_to_sarif, diff_risk_to_sarif
+from qa_toolbox.skills_lint import validate_skills_dir
+from qa_toolbox.testdata import VALID_CATEGORIES, generate_edge_cases
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
@@ -34,8 +34,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "summarize_test_report",
         "description": (
-            "Parse a JUnit XML or Playwright JSON test report file and return totals, "
-            "slowest tests, and failures clustered by normalized error signature."
+            "Parse JUnit XML or Playwright JSON test reports, cluster repeated failure signatures, "
+            "surface slowest tests, and optionally correlate W3C OpenTelemetry trace IDs with HAR/span captures."
         ),
         "inputSchema": {
             "type": "object",
@@ -47,7 +47,15 @@ TOOLS: list[dict[str, Any]] = [
                 "format": {
                     "type": "string",
                     "enum": ["junit", "playwright"],
-                    "description": "Optional format override if file extension is non-standard.",
+                    "description": "Optional format override; auto-detected when omitted.",
+                },
+                "har_path": {
+                    "type": "string",
+                    "description": "Optional sanitized HAR capture path for traceparent correlation.",
+                },
+                "spans_path": {
+                    "type": "string",
+                    "description": "Optional OTLP/JSONL spans file path for backend trace correlation.",
                 },
             },
             "required": ["report_path"],
@@ -62,24 +70,24 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "sanitize_har_file",
         "description": (
-            "Redact Authorization headers, cookies, API keys, sensitive query/body fields, "
-            "and JWTs from a .har capture so it can be shared safely in bug reports."
+            "Deterministically strip auth headers, cookies, session tokens, JWTs, API keys, "
+            "and sensitive parameters from a HAR file before sharing or passing captures to an LLM."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "input_path": {
                     "type": "string",
-                    "description": "Path to raw .har file.",
+                    "description": "Path to raw .har capture file.",
                 },
                 "output_path": {
                     "type": "string",
-                    "description": "Optional destination path; defaults to <input>.sanitized.har.",
+                    "description": "Optional output path (defaults to <input>.sanitized.har).",
                 },
                 "extra_sensitive_keys": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Additional JSON or query parameter keys to redact.",
+                    "description": "Additional JSON/query key names to redact.",
                 },
             },
             "required": ["input_path"],
@@ -94,8 +102,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "inspect_har_errors",
         "description": (
-            "Analyze a .har capture for 4xx/5xx responses, slow requests above slow_ms, "
-            "mixed-content HTTP calls, and potential unmasked token or secret leaks."
+            "Inspect a HAR file (preferably already sanitized) for 4xx/5xx responses, slow requests, "
+            "mixed HTTP content, and potential unredacted secrets."
         ),
         "inputSchema": {
             "type": "object",
@@ -152,7 +160,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "skills_dir": {
                     "type": "string",
-                    "description": "Path to skills directory (default: repo skills/ folder).",
+                    "description": "Path to skills directory (default: toolkit skills/ folder).",
                 },
             },
             "additionalProperties": False,
@@ -167,7 +175,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "analyze_git_diff_risk",
         "description": (
             "Classify a git diff or raw patch by QA risk domain (auth, payments, migrations, APIs), "
-            "detect missing test changes, hardcoded secrets, and test anti-patterns (waitForTimeout, .only)."
+            "detect missing test changes, hardcoded secrets, and polyglot AST/lexer anti-patterns."
         ),
         "inputSchema": {
             "type": "object",
@@ -178,11 +186,15 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "repo_path": {
                     "type": "string",
-                    "description": "Path to local git repository when diff_text is omitted.",
+                    "description": "Path to local git repository when diff_text is omitted (also enables full-file context).",
                 },
                 "base_ref": {
                     "type": "string",
                     "description": "Git ref to diff against (default: HEAD).",
+                },
+                "emit_sarif": {
+                    "type": "boolean",
+                    "description": "When true, include SARIF 2.1.0 report alongside structured findings.",
                 },
             },
             "additionalProperties": False,
@@ -237,12 +249,20 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "compare_openapi_contracts",
-        "description": "Compare two OpenAPI JSON specs and flag breaking endpoint, parameter, schema type, or enum changes.",
+        "description": "Compare two OpenAPI YAML/JSON specs, flag breaking contract drift, and optionally emit negative test vectors or SARIF.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "base_path": {"type": "string", "description": "Baseline OpenAPI JSON file path."},
-                "pr_path": {"type": "string", "description": "Candidate PR OpenAPI JSON file path."},
+                "base_path": {"type": "string", "description": "Baseline OpenAPI YAML/JSON file path."},
+                "pr_path": {"type": "string", "description": "Candidate PR OpenAPI YAML/JSON file path."},
+                "generate_vectors": {
+                    "type": "boolean",
+                    "description": "Generate negative & boundary contract test vectors from the PR OpenAPI spec.",
+                },
+                "emit_sarif": {
+                    "type": "boolean",
+                    "description": "Include SARIF 2.1.0 report for breaking changes.",
+                },
             },
             "required": ["base_path", "pr_path"],
             "additionalProperties": False,
@@ -275,12 +295,47 @@ TOOLS: list[dict[str, Any]] = [
             "idempotentHint": True,
         },
     },
+    {
+        "name": "onboard_repository",
+        "description": (
+            "Scan a target repository to extract endpoints, DB/ORM models, OpenAPI specs, test commands, "
+            "and vertical compliance risks, optionally writing grounded .agents/qa-context files and missing domain skills."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target_dir": {"type": "string", "description": "Path to target repository directory."},
+                "write_artifacts": {
+                    "type": "boolean",
+                    "description": "Write .agents/project-context.json and .agents/qa-context.md when true.",
+                },
+                "generate_missing_skills": {
+                    "type": "boolean",
+                    "description": "Synthesize domain-specific skills and QA rules when domain signals match.",
+                },
+            },
+            "required": ["target_dir"],
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+        },
+    },
 ]
 
+_TOOLS_BY_NAME: dict[str, dict[str, Any]] = {tool["name"]: tool for tool in TOOLS}
 
-def _write_message(payload: dict[str, Any]) -> None:
-    sys.stdout.write(json.dumps(payload, separators=(",", ":")) + "\n")
-    sys.stdout.flush()
+
+def _write_message(payload: dict[str, Any], *, framed: bool = False) -> None:
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    if framed:
+        header = f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii")
+        sys.stdout.buffer.write(header + raw)
+    else:
+        sys.stdout.buffer.write(raw + b"\n")
+    sys.stdout.buffer.flush()
 
 
 def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
@@ -299,12 +354,133 @@ def _tool_result(data: Any, is_error: bool = False) -> dict[str, Any]:
     }
 
 
+def _validate_tool_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
+    props = schema.get("properties") or {}
+    for req in schema.get("required") or []:
+        if req not in arguments:
+            return f"Missing required argument '{req}'"
+    if schema.get("additionalProperties") is False:
+        extra = set(arguments.keys()) - set(props.keys())
+        if extra:
+            return f"Unexpected argument(s): {', '.join(sorted(extra))}"
+    for key, val in arguments.items():
+        if key not in props or val is None:
+            continue
+        pschema = props[key]
+        ptype = pschema.get("type")
+        if ptype == "string" and not isinstance(val, str):
+            return f"Argument '{key}' must be string"
+        if ptype == "boolean" and not isinstance(val, bool):
+            return f"Argument '{key}' must be boolean"
+        if ptype == "integer" and (not isinstance(val, int) or isinstance(val, bool)):
+            return f"Argument '{key}' must be integer"
+        if ptype == "number" and (not isinstance(val, int | float) or isinstance(val, bool)):
+            return f"Argument '{key}' must be number"
+        if ptype == "array" and not isinstance(val, list):
+            return f"Argument '{key}' must be array"
+        if "enum" in pschema and val not in pschema["enum"]:
+            return f"Argument '{key}' value {val!r} not in allowed enum {pschema['enum']}"
+    return None
+
+
+def _list_resources() -> list[dict[str, Any]]:
+    qa_root = resolve_qa_root()
+    resources: list[dict[str, Any]] = []
+    skills_dir = qa_root / "skills"
+    if skills_dir.is_dir():
+        for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            if (sdir / "SKILL.md").is_file():
+                resources.append(
+                    {
+                        "uri": f"qa://skills/{sdir.name}",
+                        "name": f"skill:{sdir.name}",
+                        "description": f"QA Agent Skill instructions for {sdir.name}",
+                        "mimeType": "text/markdown",
+                    }
+                )
+    schemas_dir = qa_root / "schemas"
+    if schemas_dir.is_dir():
+        for sf in sorted(schemas_dir.glob("*.schema.json")):
+            sname = sf.name.removesuffix(".schema.json")
+            resources.append(
+                {
+                    "uri": f"qa://schemas/{sname}",
+                    "name": f"schema:{sname}",
+                    "description": f"Draft 2020-12 JSON Schema for {sname}",
+                    "mimeType": "application/json",
+                }
+            )
+    return resources
+
+
+def _read_resource(uri: str) -> tuple[str, str]:
+    qa_root = resolve_qa_root()
+    if uri.startswith("qa://skills/"):
+        slug = uri[len("qa://skills/") :].strip("/")
+        if "/" in slug or ".." in slug or not slug:
+            raise ValueError(f"Invalid skill URI: {uri}")
+        target = qa_root / "skills" / slug / "SKILL.md"
+        if not target.is_file():
+            raise FileNotFoundError(f"Resource not found: {uri}")
+        return "text/markdown", target.read_text(encoding="utf-8")
+    if uri.startswith("qa://schemas/"):
+        slug = uri[len("qa://schemas/") :].strip("/")
+        if "/" in slug or ".." in slug or not slug:
+            raise ValueError(f"Invalid schema URI: {uri}")
+        target = qa_root / "schemas" / f"{slug}.schema.json"
+        if not target.is_file():
+            raise FileNotFoundError(f"Resource not found: {uri}")
+        return "application/json", target.read_text(encoding="utf-8")
+    raise ValueError(f"Unsupported resource URI: {uri}")
+
+
+def _list_prompts() -> list[dict[str, Any]]:
+    qa_root = resolve_qa_root()
+    prompts: list[dict[str, Any]] = []
+    skills_dir = qa_root / "skills"
+    if skills_dir.is_dir():
+        for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            if (sdir / "SKILL.md").is_file():
+                prompts.append(
+                    {
+                        "name": f"qa-{sdir.name}",
+                        "description": f"Apply {sdir.name} QA review instructions to a target context or diff",
+                        "arguments": [
+                            {"name": "context", "description": "Diff, spec, report path, or scenario to review", "required": False}
+                        ],
+                    }
+                )
+    return prompts
+
+
+def _get_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if not name.startswith("qa-"):
+        raise ValueError(f"Unknown prompt: {name}")
+    slug = name[3:]
+    _, skill_text = _read_resource(f"qa://skills/{slug}")
+    ctx = str(arguments.get("context") or "").strip()
+    user_content = skill_text if not ctx else f"{skill_text}\n\n---\nTarget Context:\n{ctx}\n"
+    return {
+        "description": f"QA workflow prompt backed by skills/{slug}/SKILL.md",
+        "messages": [{"role": "user", "content": {"type": "text", "text": user_content}}],
+    }
+
+
 def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "summarize_test_report":
         report_path = arguments.get("report_path")
         if not isinstance(report_path, str) or not report_path.strip():
             raise ValueError("'report_path' must be a non-empty string.")
         fmt = arguments.get("format")
+        har_path = arguments.get("har_path")
+        spans_path = arguments.get("spans_path")
+        if har_path or spans_path:
+            return summarize_report_with_traces(
+                report_path,
+                har_path=har_path,
+                spans_path=spans_path,
+                format_hint=fmt,
+            )
         return summarize_report(report_path, format_hint=fmt)
 
     if name == "sanitize_har_file":
@@ -338,15 +514,18 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return generate_edge_cases(category)
 
     if name == "validate_agent_skills":
-        skills_dir = arguments.get("skills_dir") or str(_REPO_ROOT / "skills")
+        skills_dir = arguments.get("skills_dir") or str(resolve_qa_root() / "skills")
         return validate_skills_dir(skills_dir)
 
     if name == "analyze_git_diff_risk":
-        return analyze_git_diff_risk(
+        res = analyze_git_diff_risk(
             diff_text=arguments.get("diff_text"),
             repo_path=arguments.get("repo_path"),
             base_ref=str(arguments.get("base_ref", "HEAD")),
         )
+        if arguments.get("emit_sarif"):
+            res = {**res, "sarif": diff_risk_to_sarif(res)}
+        return res
 
     if name == "track_flaky_tests":
         db_path = str(arguments.get("db_path") or ".qa-history.db")
@@ -371,7 +550,13 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         pr_path = arguments.get("pr_path")
         if not isinstance(base_path, str) or not isinstance(pr_path, str):
             raise ValueError("'base_path' and 'pr_path' must be non-empty strings.")
-        return compare_openapi_files(base_path, pr_path)
+        res = compare_openapi_files(base_path, pr_path)
+        if arguments.get("generate_vectors"):
+            pr_spec = parse_openapi_text(Path(pr_path).read_text(encoding="utf-8"))
+            res["generated_vectors"] = generate_contract_test_vectors(pr_spec)
+        if arguments.get("emit_sarif"):
+            res["sarif"] = contract_diff_to_sarif(res, spec_uri=pr_path)
+        return res
 
     if name == "check_ai_budget":
         return evaluate_run_budget(
@@ -383,6 +568,16 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             max_latency_ms=float(arguments.get("max_latency_ms", 15000.0)),
         )
 
+    if name == "onboard_repository":
+        target_dir = arguments.get("target_dir")
+        if not isinstance(target_dir, str) or not target_dir.strip():
+            raise ValueError("'target_dir' must be a non-empty string.")
+        return onboard_repository(
+            target_dir,
+            write_artifacts=bool(arguments.get("write_artifacts", False)),
+            generate_missing_skills=bool(arguments.get("generate_missing_skills", False)),
+        )
+
     raise KeyError(f"Unknown tool: {name}")
 
 
@@ -391,7 +586,6 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
     req_id = msg.get("id")
     method = msg.get("method")
 
-    # Notifications do not expect responses
     if "id" not in msg or (isinstance(method, str) and method.startswith("notifications/")):
         return None
 
@@ -412,7 +606,11 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
             "id": req_id,
             "result": {
                 "protocolVersion": negotiated,
-                "capabilities": {"tools": {"listChanged": False}},
+                "capabilities": {
+                    "tools": {"listChanged": False},
+                    "resources": {"subscribe": False, "listChanged": False},
+                    "prompts": {"listChanged": False},
+                },
                 "serverInfo": {"name": "qa-toolbox-mcp", "version": __version__},
             },
         }
@@ -431,8 +629,13 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(arguments, dict):
             return _error_response(req_id, -32602, "Invalid params: 'arguments' must be an object")
 
-        if not any(t["name"] == tool_name for t in TOOLS):
+        tool_def = _TOOLS_BY_NAME.get(tool_name)
+        if tool_def is None:
             return _error_response(req_id, -32602, f"Unknown tool: {tool_name}")
+
+        schema_err = _validate_tool_arguments(tool_def["inputSchema"], arguments)
+        if schema_err is not None:
+            return _error_response(req_id, -32602, f"Invalid tool arguments: {schema_err}")
 
         try:
             payload = _execute_tool(tool_name, arguments)
@@ -440,27 +643,84 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         except (FileNotFoundError, ValueError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
             return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(f"Error: {exc}", is_error=True)}
 
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": _list_resources()}}
+
+    if method == "resources/read":
+        uri = params.get("uri")
+        if not isinstance(uri, str) or not uri.strip():
+            return _error_response(req_id, -32602, "Invalid params: 'uri' must be a string")
+        try:
+            mime, content = _read_resource(uri)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"contents": [{"uri": uri, "mimeType": mime, "text": content}]},
+            }
+        except (FileNotFoundError, ValueError) as exc:
+            return _error_response(req_id, -32602, str(exc))
+
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": _list_prompts()}}
+
+    if method == "prompts/get":
+        pname = params.get("name")
+        if not isinstance(pname, str) or not pname.strip():
+            return _error_response(req_id, -32602, "Invalid params: 'name' must be a string")
+        pargs = params.get("arguments") or {}
+        if not isinstance(pargs, dict):
+            return _error_response(req_id, -32602, "Invalid params: 'arguments' must be an object")
+        try:
+            return {"jsonrpc": "2.0", "id": req_id, "result": _get_prompt(pname, pargs)}
+        except (FileNotFoundError, ValueError) as exc:
+            return _error_response(req_id, -32602, str(exc))
+
     return _error_response(req_id, -32601, f"Method not found: {method}")
 
 
-def main() -> int:
-    for raw_line in sys.stdin:
-        line = raw_line.strip()
-        if not line:
+def _read_next_stdio_message(stream: Any) -> tuple[bytes | None, bool]:
+    """Read either a Content-Length framed payload or a single newline-delimited JSON line."""
+    while True:
+        first_line = stream.readline()
+        if not first_line:
+            return None, False
+        stripped = first_line.strip()
+        if not stripped:
             continue
+        low = stripped.lower()
+        if low.startswith(b"content-length:"):
+            try:
+                content_len = int(stripped.split(b":", 1)[1].strip())
+            except ValueError:
+                return stripped, True
+            while True:
+                hdr = stream.readline()
+                if not hdr or hdr in (b"\r\n", b"\n"):
+                    break
+            body = stream.read(content_len)
+            return body, True
+        return stripped, False
+
+
+def main() -> int:
+    stream = sys.stdin.buffer
+    while True:
+        raw_bytes, framed = _read_next_stdio_message(stream)
+        if raw_bytes is None:
+            break
         try:
-            msg = json.loads(line)
-        except json.JSONDecodeError as exc:
-            _write_message(_error_response(None, -32700, f"Parse error: {exc}"))
+            msg = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            _write_message(_error_response(None, -32700, f"Parse error: {exc}"), framed=framed)
             continue
 
         if not isinstance(msg, dict):
-            _write_message(_error_response(None, -32600, "Invalid Request: expected JSON object"))
+            _write_message(_error_response(None, -32600, "Invalid Request: expected JSON object"), framed=framed)
             continue
 
         response = handle_request(msg)
         if response is not None:
-            _write_message(response)
+            _write_message(response, framed=framed)
     return 0
 
 

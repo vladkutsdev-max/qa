@@ -3,42 +3,12 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.evals_runner import run_skill_evals  # noqa: E402
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Evaluate deterministic skill routing rules and static diff heuristics.")
-    parser.add_argument("--json", action="store_true", help="Output detailed JSON report")
-    args = parser.parse_args(argv)
-
-    qa_root = Path(__file__).resolve().parents[1]
-    report = run_skill_evals(qa_root)
-
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        trig = report["trigger_evals"]
-        print(f"Deterministic Routing Rules: {trig['passed']}/{trig['total']} passed (keyword/stem routing)")
-        for res in trig["results"]:
-            if not res["passed"]:
-                print(f"  [FAIL] {res['id']}: expected={res['expected']} predicted={res['predicted']}")
-        if report["missing_trigger_coverage"]:
-            print(f"Missing trigger coverage for: {', '.join(report['missing_trigger_coverage'])}")
-        qual = report["quality_evals"]
-        print(
-            f"Static Diff Heuristic Fixtures: {qual['cases_passed']}/{qual['cases_total']} passed "
-            f"(passed={qual['passed']}; run tools/qa-llm-eval for model precision/recall/hallucination evals)"
-        )
-
-    return 0 if report["ok"] else 1
-
+from qa_toolbox.cli import eval_skills_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(eval_skills_main())

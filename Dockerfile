@@ -10,6 +10,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY . /workspace
 
-RUN python3 -m pip install --no-cache-dir --break-system-packages --no-deps .
+RUN python3 -m pip install --no-cache-dir --break-system-packages ".[full]"
 
-CMD ["qa-doctor", "--qa-root", "/workspace", "--target", "/workspace"]
+CMD ["qa-doctor", "--target", "/workspace"]

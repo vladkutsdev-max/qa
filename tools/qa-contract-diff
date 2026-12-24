@@ -1,40 +1,14 @@
 #!/usr/bin/env python3
-"""Compare two OpenAPI/Swagger JSON specifications and flag breaking contract changes."""
+"""Compare two OpenAPI YAML/JSON specs, flag breaking changes, and emit vectors or SARIF."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.contract_diff import compare_openapi_files
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Detect breaking OpenAPI contract changes.")
-    parser.add_argument("--base", required=True, help="Baseline OpenAPI JSON file")
-    parser.add_argument("--pr", required=True, help="Candidate/PR OpenAPI JSON file")
-    parser.add_argument("--json", action="store_true", help="Print JSON output")
-    parser.add_argument("--fail-on-breaking", action="store_true", help="Exit 1 if breaking changes exist")
-    args = parser.parse_args(argv)
-
-    result = compare_openapi_files(args.base, args.pr)
-    if args.json:
-        print(json.dumps(result, indent=2))
-    else:
-        print(result["summary"])
-        for chg in result["breaking_changes"]:
-            print(f"  - [BREAKING:{chg['rule']}] {chg['location']}: {chg['message']}")
-        for chg in result["non_breaking_changes"]:
-            print(f"  - [INFO:{chg['rule']}] {chg['location']}: {chg['message']}")
-
-    if args.fail_on_breaking and result["breaking"]:
-        return 1
-    return 0
-
+from qa_toolbox.cli import contract_diff_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(contract_diff_main())

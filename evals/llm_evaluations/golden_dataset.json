@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "dataset_name": "qa_lead_ai_enablement_golden_v1",
-  "description": "Ground-truth benchmark mixing defect-bearing PR diffs, requirement specs, and clean negative-control PRs tagged by primary Agent Skill.",
+  "dataset_name": "qa_lead_ai_enablement_golden_v2",
+  "description": "18-case ground-truth benchmark covering all 7 Agent Skills (defect-bearing artifacts + clean negative controls).",
   "cases": [
     {
       "id": "CASE-01",
@@ -208,6 +208,91 @@
       "is_clean_negative": true,
       "valid_files": ["docs/release_notes.md"],
       "artifact_text": "## v1.2.1 Patch Notes\n- Clarified staging seed fixture examples using RFC 2606 @example.com emails.\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-13",
+      "skill": "bug-report-writer",
+      "domain": "bug-triage",
+      "is_clean_negative": false,
+      "valid_files": ["bugs/draft_ticket.md"],
+      "artifact_text": "## Checkout broken\nUser cannot buy item. Attached raw Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig from production console.\nNo expected vs actual steps listed.\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-14",
+          "category": "pii_token_leak_in_bug_report",
+          "severity": "critical",
+          "file": "bugs/draft_ticket.md",
+          "keywords": ["bearer", "sanitize", "token", "redact", "har"]
+        },
+        {
+          "defect_id": "D-15",
+          "category": "incomplete_bug_repro_oracle",
+          "severity": "medium",
+          "file": "bugs/draft_ticket.md",
+          "keywords": ["expected", "actual", "repro", "steps"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-14",
+      "skill": "bug-report-writer",
+      "domain": "clean-negative-bug-report",
+      "is_clean_negative": true,
+      "valid_files": ["bugs/checkout_tax_bug.md"],
+      "artifact_text": "## BUG-102: Tax rounding mismatch on $19.99 checkout\n- **Environment:** staging (`v2.4.1`), sanitized trace `checkout.sanitized.har`\n- **Steps:** Add 1x SKU-102 ($19.99) -> Submit order.\n- **Expected:** Total $21.59 | **Actual:** $21.58 (HTTP 201).\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-15",
+      "skill": "flaky-test-triage",
+      "domain": "flaky-playwright",
+      "is_clean_negative": false,
+      "valid_files": ["tests/e2e/checkout.spec.ts", "reports/run_log.txt"],
+      "artifact_text": "tests/e2e/checkout.spec.ts: TimeoutError waiting for text '$42.00' after click('Save'); trace shows POST /api/cart still pending 180ms later; workers reuse shared user@example.com cart.\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-16",
+          "category": "async_race_and_shared_state_flake",
+          "severity": "high",
+          "file": "tests/e2e/checkout.spec.ts",
+          "keywords": ["waitforresponse", "race", "shared", "isolation", "pending"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-16",
+      "skill": "flaky-test-triage",
+      "domain": "clean-negative-flake",
+      "is_clean_negative": true,
+      "valid_files": ["tests/e2e/stable_checkout.spec.ts"],
+      "artifact_text": "const user = await seedIsolatedUser(workerIndex);\nawait Promise.all([page.waitForResponse(r => r.url().includes('/api/cart') && r.status() === 200), page.getByRole('button', { name: 'Save' }).click()]);\nawait expect(page.getByTestId('cart-total')).toHaveText('$42.00');\n",
+      "expected_defects": []
+    },
+    {
+      "id": "CASE-17",
+      "skill": "repo-qa-onboarding",
+      "domain": "onboarding-hygiene",
+      "is_clean_negative": false,
+      "valid_files": [".env", "api/patients.py"],
+      "artifact_text": "git ls-files includes .env (DATABASE_URL=postgres://admin:pass@db/med)\napi/patients.py defines @app.get('/api/patients/{id}') with zero test directory and no lockfile.\n",
+      "expected_defects": [
+        {
+          "defect_id": "D-17",
+          "category": "tracked_env_secret_hygiene",
+          "severity": "critical",
+          "file": ".env",
+          "keywords": [".env", "secret", "gitignore", "tracked", "rotate"]
+        }
+      ]
+    },
+    {
+      "id": "CASE-18",
+      "skill": "repo-qa-onboarding",
+      "domain": "clean-negative-onboarding",
+      "is_clean_negative": true,
+      "valid_files": [".env.example", ".agents/qa-context.md"],
+      "artifact_text": ".env.example lists placeholder keys DATABASE_URL=postgres://user:placeholder@localhost/app_test.\n.agents/qa-context.md documents pytest -v and Playwright E2E commands with pinned lockfiles.\n",
       "expected_defects": []
     }
   ]

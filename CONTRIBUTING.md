@@ -11,7 +11,8 @@ Contributions from QA engineers of all experience levels are welcome! This repos
 | **Domain Pack** | `packs/<pack-name>.json` | Bundles existing skills, templates, playbooks, and MCP presets for a domain (e.g. mobile, fintech) |
 | **Playbook / Checklist** | `playbooks/<topic>.md` | Practical, concrete checklists forged from real bugs |
 | **Starter Template** | `templates/<stack-name>/` | Copy-ready starter with `.env.example` (never real credentials) |
-| **CLI Tool / MCP Tool** | `tools/qa_toolbox/` + `mcp/servers/qa-toolbox-mcp/` | Stdlib Python preferred; must include unit tests in `tests/` |
+| **Custom Rule Pack / Plugin** | `packs/rules/` or `qa_toolbox.plugins` entry point | Drop-in domain risk JSON rules or Python entry_points ([`packs/rules/README.md`](packs/rules/README.md)) |
+| **CLI Tool / MCP Tool** | `tools/qa_toolbox/` + `mcp/servers/qa-toolbox-mcp/` | Stdlib Python baseline with optional Pydantic/OTel extras; include unit tests in `tests/` |
 
 ## Non-Negotiable Rules
 

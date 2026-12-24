@@ -1,53 +1,14 @@
 #!/usr/bin/env python3
-"""Render one actionable Markdown PR comment from QA analyzer JSON artifacts."""
+"""Render an actionable Markdown PR comment from QA analyzer JSON artifacts."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_toolbox.pr_comment import build_pr_comment
-
-
-def _load_optional_json(path_str: str | None) -> dict[str, Any] | None:
-    if not path_str:
-        return None
-    p = Path(path_str)
-    if not p.is_file():
-        return None
-    return json.loads(p.read_text(encoding="utf-8"))
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Format QA checks into an actionable PR Markdown comment.")
-    parser.add_argument("--diff-risk", help="Path to qa-diff-risk --json output")
-    parser.add_argument("--report", help="Path to report-summary JSON output")
-    parser.add_argument("--contract-diff", help="Path to qa-contract-diff --json output")
-    parser.add_argument("--budget", help="Path to qa-budget --json output")
-    parser.add_argument("--report-url", default="", help="Optional link to published HTML test report")
-    parser.add_argument("--out", help="Optional output markdown file path")
-    args = parser.parse_args(argv)
-
-    md = build_pr_comment(
-        diff_risk=_load_optional_json(args.diff_risk),
-        report_summary=_load_optional_json(args.report),
-        contract_diff=_load_optional_json(args.contract_diff),
-        budget=_load_optional_json(args.budget),
-        report_url=args.report_url,
-    )
-    if args.out:
-        out_path = Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(md, encoding="utf-8")
-    else:
-        print(md, end="")
-    return 0
-
+from qa_toolbox.cli import pr_comment_main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(pr_comment_main())

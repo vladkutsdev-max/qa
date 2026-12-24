@@ -1,0 +1,10 @@
+include AGENTS.md CHANGELOG.md LICENSE README.md hooks.json mcp_config.json plugin.json
+recursive-include agents *
+recursive-include evals *.json *.diff
+recursive-include hooks *.py *.md
+recursive-include mcp *.py *.json *.md
+recursive-include packs *.json *.md
+recursive-include schemas *.json *.md
+recursive-include skills *
+recursive-include templates *
+global-exclude __pycache__ *.pyc *.pyo

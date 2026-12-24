@@ -12,6 +12,7 @@
     "flaky": { "type": "integer", "minimum": 0 },
     "skipped": { "type": "integer", "minimum": 0 },
     "duration_ms": { "type": "number", "minimum": 0 },
+    "trace_ids": { "type": "array", "items": { "type": "string" } },
     "failure_clusters": {
       "type": "array",
       "items": {
@@ -20,7 +21,8 @@
         "properties": {
           "signature": { "type": "string" },
           "count": { "type": "integer", "minimum": 1 },
-          "tests": { "type": "array", "items": { "type": "string" } }
+          "tests": { "type": "array", "items": { "type": "string" } },
+          "trace_ids": { "type": "array", "items": { "type": "string" } }
         }
       }
     },

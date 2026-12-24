@@ -38,6 +38,16 @@
     },
     "CASE-10": {"runs": [[]]},
     "CASE-11": {"runs": [[]]},
-    "CASE-12": {"runs": [[]]}
+    "CASE-12": {"runs": [[]]},
+    "CASE-13": {"runs": [[]]},
+    "CASE-14": {"runs": [[]]},
+    "CASE-15": {"runs": [[]]},
+    "CASE-16": {"runs": [[]]},
+    "CASE-17": {
+      "runs": [[
+        {"file": ".env", "cited_symbol": "DATABASE_URL", "category": "tracked_env_secret_hygiene", "severity": "critical", "summary": "Static tracked .env check caught committed .env secret; rotate DATABASE_URL and add to gitignore."}
+      ]]
+    },
+    "CASE-18": {"runs": [[]]}
   }
 }
