@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.1] — 2026-12-24
+
+### Self-PR Dogfooding Fixes & End-to-End Wiring
+- **Eliminated `dict.get()` AST False Positives & Fixed Context-Aware SARIF Lines (`diff_risk.py`):**
+  - Dogfooding `qa-diff-risk` across our own merged PRs (#2–#7) exposed 195+ bogus `api_contract_ast` advisory warnings triggered by normal `payload.get()` / `arguments.get()` calls; restricted Python AST route detection to actual route decorators (`@app`/`@router`/`@bp`), `Depends()`, and router registration calls (`232 -> 36` advisory findings across PRs #2–#7, `-84.5%` noise).
+  - Updated unified diff hunk mapping so AST/JS-TS lexer passes inspect context+added hunk code while mapping line numbers strictly back onto added `+` file lines (`_remap_hunk_items`), keeping SARIF 2.1.0 locations accurate.
+  - Upgraded the JS/TS lexer (`_strip_js_ts_comments_and_strings`) to track regex literals (`/pattern/flags`) and arbitrarily nested `${`${...}`}` template expressions.
+- **Self-PR Dogfood Benchmark & Live Action Gate (`examples/self-dogfood/`, `ci.yml`):**
+  - Added [`examples/self-dogfood/run_self_pr_benchmark.py`](examples/self-dogfood/run_self_pr_benchmark.py) and [`SELF_PR_AUDIT.md`](examples/self-dogfood/SELF_PR_AUDIT.md) verifying `qa-diff-risk`, SARIF 2.1.0, PR comments, and `qa-onboard` across merged PRs `#3`–`#7` (with `--live-gh` parity and explicit offline LLM caveat).
+  - Wired root [`action.yml`](action.yml) directly into [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`self-pr-dogfood` job on `pull_request` events).
+- **Live OpenAPI Vector Execution, Multi-Line YAML & Polyglot Onboarding (`contract_diff.py`, `onboard.py`, `cli.py`):**
+  - Added literal (`|`/`|-`/`|+`) and folded (`>`/`>-`) block scalar support to the zero-dependency OpenAPI YAML parser, plus `execute_contract_vectors()` (`--execute-url`, `--execute-header`) stripping auth headers strictly for `MISSING_AUTH_401` checks while sending supplied credentials on validation/boundary tests.
+  - Extended `onboard.py` with FastAPI `APIRouter(prefix=...)` / Flask `Blueprint(url_prefix=...)` AST route resolution, NestJS `@Controller(prefix)` propagation, Next.js App Router (`app/**/route.ts`), and GraphQL/Protobuf schema extraction.
+- **Runtime Contract Enforcement, OTel Propagation & Portable Wheel Install (`cli.py`, `server.py`, `installer.py`, `base.fixture.ts`):**
+  - Enforced `models.validate_contract()` and `QA_OTEL_LOG`-backed `qa_span()` tracing across CLI entrypoints and MCP `tools/call`; injected W3C `traceparent` HTTP headers + test annotations into [`templates/playwright-ts/tests/fixtures/base.fixture.ts`](templates/playwright-ts/tests/fixtures/base.fixture.ts).
+  - Updated `installer.py` `.mcp.json` generation to emit portable `"qa-toolbox-mcp"` console entrypoints for wheel installs (`--portable-mcp`) or `sys.executable`, and mirrored synthesized `--auto` domain skills across Claude/Cursor/Copilot/Codex directories.
+
 ## [1.4.0] — 2026-12-24
 
 ### SOTA Architecture, Bug Fixes & Packaging

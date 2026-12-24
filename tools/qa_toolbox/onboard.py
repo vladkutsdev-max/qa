@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -15,15 +16,31 @@ from .models import get_validation_backend, validate_contract
 _SKIP_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "vendor", ".qa-cache"}
 )
-_CODE_EXTS = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".php", ".cs", ".java", ".go", ".sql", ".xml", ".prisma"})
+_CODE_EXTS = frozenset(
+    {".py", ".ts", ".tsx", ".js", ".jsx", ".php", ".cs", ".java", ".go", ".sql", ".xml", ".prisma", ".graphql", ".gql", ".proto"}
+)
 
 _PY_ROUTE_RE = re.compile(r"@(?:app|router|bp|blueprint)\.(get|post|put|patch|delete|route)\(\s*['\"]([^'\"]+)['\"]")
+_PY_PREFIX_ASSIGN_RE = re.compile(
+    r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:APIRouter|Blueprint)\([^\n)]*(?:prefix|url_prefix)\s*=\s*['\"]([^'\"]+)['\"]",
+    re.MULTILINE,
+)
 _JS_ROUTE_RE = re.compile(r"(?:app|router)\.(get|post|put|patch|delete)\(\s*['\"]([^'\"]+)['\"]")
 _NEST_ROUTE_RE = re.compile(r"@(Get|Post|Put|Patch|Delete)\(\s*(?:['\"]([^'\"]*)['\"])?\s*\)")
+_NEXT_APP_ROUTE_FILE_RE = re.compile(r"(?:^|.*/)(?:src/)?app/(.+)/route\.(?:[tj]sx?)$")
+_NEXT_APP_HANDLER_RE = re.compile(
+    r"\bexport\s+(?:(?:async\s+)?function\s+|const\s+|let\s+)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b"
+)
 _MAGENTO_ROUTE_RE = re.compile(r"<route\s+id=['\"]([^'\"]+)['\"]\s+frontName=['\"]([^'\"]+)['\"]")
 _SQL_TABLE_RE = re.compile(r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+[`'\"]?([A-Za-z_][A-Za-z0-9_]*)", re.IGNORECASE)
 _PY_MODEL_RE = re.compile(r"^class\s+([A-Z][A-Za-z0-9_]*)\((?:Base|Model|BaseModel|SQLModel|db\.Model)[^)]*\):", re.MULTILINE)
 _PRISMA_MODEL_RE = re.compile(r"^model\s+([A-Z][A-Za-z0-9_]*)\s*\{", re.MULTILINE)
+_GRAPHQL_OP_BLOCK_RE = re.compile(r"\btype\s+(Query|Mutation|Subscription)\s*\{([^}]*)\}", re.DOTALL)
+_GRAPHQL_FIELD_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(|:)", re.MULTILINE)
+_GRAPHQL_TYPE_RE = re.compile(r"^\s*(?:type|input|enum|interface)\s+([A-Z][A-Za-z0-9_]*)\b", re.MULTILINE)
+_PROTO_SERVICE_RE = re.compile(r"\bservice\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}", re.DOTALL)
+_PROTO_RPC_RE = re.compile(r"\brpc\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_PROTO_MSG_RE = re.compile(r"^\s*(?:message|enum)\s+([A-Z][A-Za-z0-9_]*)\s*\{", re.MULTILINE)
 _TS_ENTITY_RE = re.compile(r"^(?:export\s+)?(?:interface|class)\s+([A-Z][A-Za-z0-9_]*(?:Entity|Model|DTO|Schema|Order|User|Patient|Claim|Policy|Booking|Vehicle))\b", re.MULTILINE)
 _AUTH_HINT_RE = re.compile(r"(auth|jwt|oauth|rbac|permission|guard|middleware|session)", re.IGNORECASE)
 
@@ -132,6 +149,97 @@ def _iter_repo_files(root: Path, max_files: int = 1200) -> list[Path]:
     return collected
 
 
+def _join_route_prefix(prefix: str, subpath: str) -> str:
+    clean_prefix = prefix.strip().rstrip("/")
+    clean_sub = subpath.strip().lstrip("/")
+    if not clean_prefix and not clean_sub:
+        return "/"
+    if not clean_prefix:
+        return "/" + clean_sub
+    if not clean_sub:
+        return clean_prefix if clean_prefix.startswith("/") else "/" + clean_prefix
+    joined = f"{clean_prefix}/{clean_sub}"
+    return joined if joined.startswith("/") else "/" + joined
+
+
+def _extract_python_ast_routes_and_models(text: str) -> tuple[list[tuple[str, str]], list[str]]:
+    routes: list[tuple[str, str]] = []
+    models: list[str] = []
+    router_prefixes: dict[str, str] = {}
+    for m in _PY_PREFIX_ASSIGN_RE.finditer(text):
+        router_prefixes[m.group(1)] = m.group(2)
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        for m in _PY_ROUTE_RE.finditer(text):
+            routes.append((m.group(1).upper(), m.group(2)))
+        for m in _PY_MODEL_RE.finditer(text):
+            models.append(m.group(1))
+        return routes, models
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            var_name = node.targets[0].id
+            if isinstance(node.value, ast.Call):
+                callee = node.value.func
+                callee_name = callee.id if isinstance(callee, ast.Name) else (callee.attr if isinstance(callee, ast.Attribute) else "")
+                if callee_name in {"APIRouter", "Blueprint"}:
+                    for kw in node.value.keywords:
+                        if kw.arg in {"prefix", "url_prefix"} and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            router_prefixes[var_name] = kw.value.value
+
+        elif isinstance(node, ast.ClassDef):
+            for base in node.bases:
+                bname = base.id if isinstance(base, ast.Name) else (base.attr if isinstance(base, ast.Attribute) else "")
+                if bname in {"Base", "Model", "BaseModel", "SQLModel"} and node.name not in models:
+                    models.append(node.name)
+
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
+                    continue
+                meth = dec.func.attr.lower()
+                if meth not in {"get", "post", "put", "patch", "delete", "route"}:
+                    continue
+                subpath: str | None = None
+                if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
+                    subpath = dec.args[0].value
+                else:
+                    for kw in dec.keywords:
+                        if kw.arg in {"path", "rule"} and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            subpath = kw.value.value
+                            break
+                if subpath is None:
+                    continue
+                obj_name = dec.func.value.id if isinstance(dec.func.value, ast.Name) else ""
+                full_path = _join_route_prefix(router_prefixes.get(obj_name, ""), subpath)
+                routes.append((meth.upper(), full_path))
+
+    if not routes:
+        for m in _PY_ROUTE_RE.finditer(text):
+            routes.append((m.group(1).upper(), m.group(2)))
+    if not models:
+        for m in _PY_MODEL_RE.finditer(text):
+            models.append(m.group(1))
+    return routes, models
+
+
+def _nextjs_app_route_path(captured_dir: str) -> str:
+    segments: list[str] = []
+    for raw_seg in captured_dir.split("/"):
+        if not raw_seg or (raw_seg.startswith("(") and raw_seg.endswith(")")):
+            continue
+        if raw_seg.startswith("[") and raw_seg.endswith("]"):
+            segments.append("{" + raw_seg[1:-1] + "}")
+        else:
+            segments.append(raw_seg)
+    return "/" + "/".join(segments) if segments else "/"
+
+
+_NEST_CONTROLLER_RE = re.compile(r"@Controller\(\s*(?:['\"]([^'\"]*)['\"])?\s*\)")
+
+
 def analyze_repository_context(target_dir: str | Path) -> dict[str, Any]:
     """Deep-scan target repository to extract real endpoints, models, test commands, OpenAPI specs, and domain risks."""
     root = Path(target_dir).resolve()
@@ -144,6 +252,7 @@ def analyze_repository_context(target_dir: str | Path) -> dict[str, Any]:
     auth_files: list[str] = []
     env_keys: list[str] = []
     openapi_specs: list[str] = []
+    extra_stacks: list[str] = []
     test_commands: list[str] = []
     corpus_samples: list[str] = [(base_profile.get("signals") and " ".join(base_profile["signals"])) or ""]
 
@@ -213,22 +322,32 @@ def analyze_repository_context(target_dir: str | Path) -> dict[str, Any]:
             auth_files.append(rel)
 
         if path.suffix == ".py":
-            for m in _PY_ROUTE_RE.finditer(text):
-                k = (m.group(1).upper(), m.group(2))
+            py_routes, py_models = _extract_python_ast_routes_and_models(text)
+            for k in py_routes:
                 if k not in seen_ep:
                     seen_ep.add(k)
                     endpoints.append({"method": k[0], "path": k[1], "source_file": rel})
-            for m in _PY_MODEL_RE.finditer(text):
-                if m.group(1) not in models:
-                    models.append(m.group(1))
+            for mname in py_models:
+                if mname not in models:
+                    models.append(mname)
         elif path.suffix in {".ts", ".tsx", ".js", ".jsx"}:
+            next_match = _NEXT_APP_ROUTE_FILE_RE.match(rel)
+            if next_match:
+                app_route = _nextjs_app_route_path(next_match.group(1))
+                for hm in _NEXT_APP_HANDLER_RE.finditer(text):
+                    k = (hm.group(1).upper(), app_route)
+                    if k not in seen_ep:
+                        seen_ep.add(k)
+                        endpoints.append({"method": k[0], "path": k[1], "source_file": rel})
+            ctrl_m = _NEST_CONTROLLER_RE.search(text)
+            ctrl_prefix = ctrl_m.group(1) if (ctrl_m and ctrl_m.group(1)) else ""
             for m in _JS_ROUTE_RE.finditer(text):
                 k = (m.group(1).upper(), m.group(2))
                 if k not in seen_ep:
                     seen_ep.add(k)
                     endpoints.append({"method": k[0], "path": k[1], "source_file": rel})
             for m in _NEST_ROUTE_RE.finditer(text):
-                sub = "/" + (m.group(2) or "").lstrip("/")
+                sub = _join_route_prefix(ctrl_prefix, m.group(2) or "")
                 k = (m.group(1).upper(), sub)
                 if k not in seen_ep:
                     seen_ep.add(k)
@@ -236,6 +355,34 @@ def analyze_repository_context(target_dir: str | Path) -> dict[str, Any]:
             for m in _TS_ENTITY_RE.finditer(text):
                 if m.group(1) not in models:
                     models.append(m.group(1))
+        elif path.suffix.lower() in {".graphql", ".gql"}:
+            if "graphql" not in extra_stacks:
+                extra_stacks.append("graphql")
+            for bm in _GRAPHQL_OP_BLOCK_RE.finditer(text):
+                op_kind = f"GRAPHQL_{bm.group(1).upper()}"
+                for fm in _GRAPHQL_FIELD_RE.finditer(bm.group(2)):
+                    k = (op_kind, fm.group(1))
+                    if k not in seen_ep:
+                        seen_ep.add(k)
+                        endpoints.append({"method": op_kind, "path": fm.group(1), "source_file": rel})
+            for tm in _GRAPHQL_TYPE_RE.finditer(text):
+                tname = tm.group(1)
+                if tname not in {"Query", "Mutation", "Subscription"} and tname not in models:
+                    models.append(tname)
+        elif path.suffix.lower() == ".proto":
+            if "grpc" not in extra_stacks:
+                extra_stacks.append("grpc")
+            for sm in _PROTO_SERVICE_RE.finditer(text):
+                svc_name = sm.group(1)
+                for rm in _PROTO_RPC_RE.finditer(sm.group(2)):
+                    rpc_path = f"/{svc_name}/{rm.group(1)}"
+                    k = ("GRPC", rpc_path)
+                    if k not in seen_ep:
+                        seen_ep.add(k)
+                        endpoints.append({"method": "GRPC", "path": rpc_path, "source_file": rel})
+            for mm in _PROTO_MSG_RE.finditer(text):
+                if mm.group(1) not in models:
+                    models.append(mm.group(1))
         elif path.suffix == ".xml" and "routes" in low:
             for m in _MAGENTO_ROUTE_RE.finditer(text):
                 k = ("ANY", f"/{m.group(2).lstrip('/')}")
@@ -273,7 +420,7 @@ def analyze_repository_context(target_dir: str | Path) -> dict[str, Any]:
         "schema_version": "1.0",
         "target_dir": str(root),
         "validation_backend": get_validation_backend(),
-        "detected_stacks": list(base_profile["signals"]),
+        "detected_stacks": list(dict.fromkeys([*base_profile["signals"], *extra_stacks])),
         "detected_domains": detected_domains,
         "domain_packs": domain_packs,
         "recommended_mcp_preset": base_profile["recommended_mcp_preset"],

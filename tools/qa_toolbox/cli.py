@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import runpy
 import sys
 from pathlib import Path
@@ -12,19 +13,25 @@ from . import __version__
 from ._paths import resolve_qa_root
 from .bootstrap import run_doctor
 from .cache import run_with_cache
-from .contract_diff import compare_openapi_files, generate_contract_test_vectors, parse_openapi_text
+from .contract_diff import (
+    compare_openapi_files,
+    execute_contract_vectors,
+    generate_contract_test_vectors,
+    parse_openapi_text,
+)
 from .cost_tracker import evaluate_run_budget, record_budget_event, summarize_budget_log
 from .diff_risk import _load_git_diff, analyze_git_diff_risk
 from .evals_runner import run_skill_evals
 from .flake_tracker import query_flake_history, record_test_run, suggest_quarantine_actions
 from .har import inspect_har, sanitize_har
 from .installer import installer_main
-from .models import get_validation_backend, validate_agent_output
+from .models import get_validation_backend, validate_agent_output, validate_contract
 from .onboard import onboard_repository
 from .pr_comment import build_pr_comment
 from .reports import format_markdown_summary, summarize_report, summarize_report_with_traces
 from .sarif import contract_diff_to_sarif, diff_risk_to_sarif
 from .skills_lint import validate_skills_dir
+from .telemetry import qa_span
 
 
 def doctor_main(argv: list[str] | None = None) -> int:
@@ -44,6 +51,11 @@ def doctor_main(argv: list[str] | None = None) -> int:
     return 0 if report["ok"] else 1
 
 
+def _otel_log_path() -> str | None:
+    val = os.environ.get("QA_OTEL_LOG", "").strip()
+    return val or None
+
+
 def diff_risk_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze git diff for QA risk domains, missing tests, and anti-patterns.")
     parser.add_argument("--repo", default=".", help="Path to git repository (default: current directory)")
@@ -61,17 +73,23 @@ def diff_risk_main(argv: list[str] | None = None) -> int:
     raw_diff = Path(args.diff_file).read_text(encoding="utf-8") if args.diff_file else _load_git_diff(repo_arg, args.base)
     repo_ctx = None if args.diff_file else repo_arg
 
-    cache_hit = False
-    if args.use_cache:
-        report, cache_hit, _ = run_with_cache(
-            raw_diff,
-            namespace="diff_risk",
-            compute_fn=lambda: analyze_git_diff_risk(diff_text=raw_diff, repo_path=repo_ctx),
-            cache_dir=args.cache_dir,
-            version=__version__,
-        )
-    else:
-        report = analyze_git_diff_risk(diff_text=raw_diff, repo_path=repo_ctx)
+    with qa_span(
+        "qa.diff_risk",
+        attributes={"base": args.base, "use_cache": bool(args.use_cache), "from_diff_file": bool(args.diff_file)},
+        trace_log_path=_otel_log_path(),
+    ):
+        cache_hit = False
+        if args.use_cache:
+            report, cache_hit, _ = run_with_cache(
+                raw_diff,
+                namespace="diff_risk",
+                compute_fn=lambda: analyze_git_diff_risk(diff_text=raw_diff, repo_path=repo_ctx),
+                cache_dir=args.cache_dir,
+                version=__version__,
+            )
+        else:
+            report = analyze_git_diff_risk(diff_text=raw_diff, repo_path=repo_ctx)
+        report = validate_contract("diff_risk", report)
 
     if args.sarif_out:
         sarif_doc = diff_risk_to_sarif(report)
@@ -159,12 +177,18 @@ def report_summary_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail-on-error", action="store_true", help="Exit 1 when failed > 0")
     args = parser.parse_args(argv)
 
-    if args.har or args.spans:
-        summary = summarize_report_with_traces(
-            args.input, har_path=args.har, spans_path=args.spans, format_hint=args.format
-        )
-    else:
-        summary = summarize_report(args.input, format_hint=args.format)
+    with qa_span(
+        "qa.report_summary",
+        attributes={"format": args.format or "auto", "has_har": bool(args.har), "has_spans": bool(args.spans)},
+        trace_log_path=_otel_log_path(),
+    ):
+        if args.har or args.spans:
+            summary = summarize_report_with_traces(
+                args.input, har_path=args.har, spans_path=args.spans, format_hint=args.format
+            )
+        else:
+            summary = summarize_report(args.input, format_hint=args.format)
+        summary = validate_contract("report_summary", summary)
 
     if args.markdown:
         print(format_markdown_summary(summary), end="")
@@ -222,15 +246,38 @@ def contract_diff_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", required=True, help="Baseline OpenAPI YAML/JSON file")
     parser.add_argument("--pr", required=True, help="Candidate PR OpenAPI YAML/JSON file")
     parser.add_argument("--generate-vectors", action="store_true", help="Emit negative/boundary contract test vectors")
+    parser.add_argument("--execute-url", help="Execute generated OpenAPI contract vectors against a live HTTP(S) base URL")
+    parser.add_argument(
+        "--execute-header",
+        action="append",
+        default=[],
+        help="Optional HTTP header 'Key: Value' sent with --execute-url non-auth vectors (repeatable)",
+    )
     parser.add_argument("--sarif", action="store_true", help="Output SARIF 2.1.0 JSON for breaking changes")
     parser.add_argument("--json", action="store_true", help="Print JSON output")
     parser.add_argument("--fail-on-breaking", action="store_true", help="Exit 1 when breaking changes exist")
     args = parser.parse_args(argv)
 
-    result = compare_openapi_files(args.base, args.pr)
-    if args.generate_vectors:
-        pr_spec = parse_openapi_text(Path(args.pr).read_text(encoding="utf-8"))
-        result["generated_vectors"] = generate_contract_test_vectors(pr_spec)
+    with qa_span(
+        "qa.contract_diff",
+        attributes={"execute_url": bool(args.execute_url), "generate_vectors": bool(args.generate_vectors)},
+        trace_log_path=_otel_log_path(),
+    ):
+        result = validate_contract("contract_diff", compare_openapi_files(args.base, args.pr))
+        exec_res: dict[str, object] | None = None
+        if args.generate_vectors or args.execute_url:
+            pr_spec = parse_openapi_text(Path(args.pr).read_text(encoding="utf-8"))
+            vectors = generate_contract_test_vectors(pr_spec)
+            if args.generate_vectors:
+                result["generated_vectors"] = vectors
+            if args.execute_url:
+                extra_headers: dict[str, str] = {}
+                for raw_hdr in args.execute_header:
+                    if ":" in raw_hdr:
+                        hk, hv = raw_hdr.split(":", 1)
+                        extra_headers[hk.strip()] = hv.strip()
+                exec_res = execute_contract_vectors(args.execute_url, vectors, headers=extra_headers)
+                result["vector_execution"] = exec_res
 
     if args.sarif:
         print(json.dumps(contract_diff_to_sarif(result, spec_uri=args.pr), indent=2))
@@ -244,8 +291,20 @@ def contract_diff_main(argv: list[str] | None = None) -> int:
             print(f"  - [INFO:{chg['rule']}] {chg['location']}: {chg['message']}")
         if "generated_vectors" in result:
             print(f"  Generated {len(result['generated_vectors'])} negative/boundary test vectors.")
+        if exec_res is not None:
+            print(
+                f"  Executed contract vectors against {exec_res['base_url']}: "
+                f"{exec_res['passed']}/{exec_res['total']} passed"
+            )
+            for vr in exec_res["results"]:  # type: ignore[index]
+                mark = "PASS" if vr["passed"] else "FAIL"
+                print(
+                    f"    [{mark}] {vr['category']} {vr['endpoint']} "
+                    f"expected={vr['expected_status']} actual={vr['actual_status']}"
+                )
 
-    return 1 if (args.fail_on_breaking and result["breaking"]) else 0
+    failed_vectors = bool(exec_res is not None and not exec_res["all_passed"])
+    return 1 if ((args.fail_on_breaking and result["breaking"]) or failed_vectors) else 0
 
 
 def budget_main(argv: list[str] | None = None) -> int:
@@ -276,17 +335,25 @@ def budget_main(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    rep = evaluate_run_budget(
-        args.model,
-        args.input_tokens,
-        args.output_tokens,
-        args.duration_ms,
-        args.max_cost_usd,
-        args.max_latency_ms,
-        skill=args.skill,
-    )
-    if args.log_file:
-        record_budget_event(rep, args.log_file)
+    with qa_span(
+        "qa.budget",
+        attributes={"model": args.model, "skill": args.skill or "unknown"},
+        trace_log_path=_otel_log_path(),
+    ):
+        rep = validate_contract(
+            "budget",
+            evaluate_run_budget(
+                args.model,
+                args.input_tokens,
+                args.output_tokens,
+                args.duration_ms,
+                args.max_cost_usd,
+                args.max_latency_ms,
+                skill=args.skill,
+            ),
+        )
+        if args.log_file:
+            record_budget_event(rep, args.log_file)
 
     if args.json:
         print(json.dumps(rep, indent=2))
@@ -344,13 +411,18 @@ def flake_tracker_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    ingested = None
-    if args.report:
-        ingested = record_test_run(args.report, db_path=args.db, branch=args.branch, commit_sha=args.commit_sha)
-    history = query_flake_history(db_path=args.db, min_runs=args.min_runs, limit=args.limit)
-    out: dict[str, object] = {"ingested": ingested, "history": history}
-    if args.quarantine_check:
-        out["quarantine"] = suggest_quarantine_actions(db_path=args.db)
+    with qa_span(
+        "qa.flake_tracker",
+        attributes={"ingesting_report": bool(args.report), "quarantine_check": bool(args.quarantine_check)},
+        trace_log_path=_otel_log_path(),
+    ):
+        ingested = None
+        if args.report:
+            ingested = record_test_run(args.report, db_path=args.db, branch=args.branch, commit_sha=args.commit_sha)
+        history = validate_contract("flake_history", query_flake_history(db_path=args.db, min_runs=args.min_runs, limit=args.limit))
+        out: dict[str, object] = {"ingested": ingested, "history": history}
+        if args.quarantine_check:
+            out["quarantine"] = suggest_quarantine_actions(db_path=args.db)
 
     if args.json:
         print(json.dumps(out, indent=2))
@@ -370,11 +442,16 @@ def onboard_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Output full JSON profile")
     args = parser.parse_args(argv)
 
-    res = onboard_repository(
-        args.target,
-        write_artifacts=args.write,
-        generate_missing_skills=args.generate_missing_skills,
-    )
+    with qa_span(
+        "qa.onboard",
+        attributes={"write": bool(args.write), "generate_missing_skills": bool(args.generate_missing_skills)},
+        trace_log_path=_otel_log_path(),
+    ):
+        res = onboard_repository(
+            args.target,
+            write_artifacts=args.write,
+            generate_missing_skills=args.generate_missing_skills,
+        )
     if args.json:
         print(json.dumps(res, indent=2))
     else:

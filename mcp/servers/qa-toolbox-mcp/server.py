@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -21,10 +22,12 @@ from qa_toolbox.cost_tracker import evaluate_run_budget
 from qa_toolbox.diff_risk import analyze_git_diff_risk
 from qa_toolbox.flake_tracker import query_flake_history, record_test_run
 from qa_toolbox.har import inspect_har, sanitize_har
+from qa_toolbox.models import validate_contract
 from qa_toolbox.onboard import onboard_repository
 from qa_toolbox.reports import summarize_report, summarize_report_with_traces
 from qa_toolbox.sarif import contract_diff_to_sarif, diff_risk_to_sarif
 from qa_toolbox.skills_lint import validate_skills_dir
+from qa_toolbox.telemetry import qa_span
 from qa_toolbox.testdata import VALID_CATEGORIES, generate_edge_cases
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-03-26", "2024-11-05")
@@ -475,13 +478,15 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         har_path = arguments.get("har_path")
         spans_path = arguments.get("spans_path")
         if har_path or spans_path:
-            return summarize_report_with_traces(
+            res = summarize_report_with_traces(
                 report_path,
                 har_path=har_path,
                 spans_path=spans_path,
                 format_hint=fmt,
             )
-        return summarize_report(report_path, format_hint=fmt)
+        else:
+            res = summarize_report(report_path, format_hint=fmt)
+        return validate_contract("report_summary", res)
 
     if name == "sanitize_har_file":
         input_path = arguments.get("input_path")
@@ -518,10 +523,13 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return validate_skills_dir(skills_dir)
 
     if name == "analyze_git_diff_risk":
-        res = analyze_git_diff_risk(
-            diff_text=arguments.get("diff_text"),
-            repo_path=arguments.get("repo_path"),
-            base_ref=str(arguments.get("base_ref", "HEAD")),
+        res = validate_contract(
+            "diff_risk",
+            analyze_git_diff_risk(
+                diff_text=arguments.get("diff_text"),
+                repo_path=arguments.get("repo_path"),
+                base_ref=str(arguments.get("base_ref", "HEAD")),
+            ),
         )
         if arguments.get("emit_sarif"):
             res = {**res, "sarif": diff_risk_to_sarif(res)}
@@ -538,10 +546,13 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 branch=str(arguments.get("branch", "")),
                 commit_sha=str(arguments.get("commit_sha", "")),
             )
-        history = query_flake_history(
-            db_path=db_path,
-            min_runs=int(arguments.get("min_runs", 2)),
-            limit=int(arguments.get("limit", 25)),
+        history = validate_contract(
+            "flake_history",
+            query_flake_history(
+                db_path=db_path,
+                min_runs=int(arguments.get("min_runs", 2)),
+                limit=int(arguments.get("limit", 25)),
+            ),
         )
         return {"ingested": ingested, "history": history}
 
@@ -550,7 +561,7 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         pr_path = arguments.get("pr_path")
         if not isinstance(base_path, str) or not isinstance(pr_path, str):
             raise ValueError("'base_path' and 'pr_path' must be non-empty strings.")
-        res = compare_openapi_files(base_path, pr_path)
+        res = validate_contract("contract_diff", compare_openapi_files(base_path, pr_path))
         if arguments.get("generate_vectors"):
             pr_spec = parse_openapi_text(Path(pr_path).read_text(encoding="utf-8"))
             res["generated_vectors"] = generate_contract_test_vectors(pr_spec)
@@ -559,13 +570,16 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return res
 
     if name == "check_ai_budget":
-        return evaluate_run_budget(
-            model=str(arguments.get("model", "claude-sonnet-4")),
-            input_tokens=int(arguments.get("input_tokens", 0)),
-            output_tokens=int(arguments.get("output_tokens", 0)),
-            duration_ms=float(arguments.get("duration_ms", 0.0)),
-            max_cost_usd=float(arguments.get("max_cost_usd", 0.15)),
-            max_latency_ms=float(arguments.get("max_latency_ms", 15000.0)),
+        return validate_contract(
+            "budget",
+            evaluate_run_budget(
+                model=str(arguments.get("model", "claude-sonnet-4")),
+                input_tokens=int(arguments.get("input_tokens", 0)),
+                output_tokens=int(arguments.get("output_tokens", 0)),
+                duration_ms=float(arguments.get("duration_ms", 0.0)),
+                max_cost_usd=float(arguments.get("max_cost_usd", 0.15)),
+                max_latency_ms=float(arguments.get("max_latency_ms", 15000.0)),
+            ),
         )
 
     if name == "onboard_repository":
@@ -637,8 +651,10 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         if schema_err is not None:
             return _error_response(req_id, -32602, f"Invalid tool arguments: {schema_err}")
 
+        otel_log = os.environ.get("QA_OTEL_LOG", "").strip() or None
         try:
-            payload = _execute_tool(tool_name, arguments)
+            with qa_span(f"qa.mcp.{tool_name}", attributes={"tool": tool_name}, trace_log_path=otel_log):
+                payload = _execute_tool(tool_name, arguments)
             return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(payload, is_error=False)}
         except (FileNotFoundError, ValueError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
             return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(f"Error: {exc}", is_error=True)}

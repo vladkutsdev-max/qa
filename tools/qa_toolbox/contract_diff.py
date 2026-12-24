@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -87,29 +91,107 @@ def _split_yaml_key_val(text: str) -> tuple[str, str] | None:
     return None
 
 
+_BLOCK_SCALAR_RE = re.compile(r"^([|>])([+-]?)([1-9]?)$")
+
+
+def _consume_block_scalar(
+    raw_lines: list[str],
+    header_line_idx: int,
+    parent_indent: int,
+    style: str,
+) -> tuple[str, int]:
+    match = _BLOCK_SCALAR_RE.match(style.strip())
+    assert match is not None
+    kind, chomp, indent_digit = match.groups()
+
+    idx = header_line_idx + 1
+    first_nonempty_indent: int | None = None
+    scan = idx
+    while scan < len(raw_lines):
+        raw = raw_lines[scan]
+        if raw.strip():
+            first_nonempty_indent = len(raw) - len(raw.lstrip(" "))
+            break
+        scan += 1
+
+    if first_nonempty_indent is None or first_nonempty_indent <= parent_indent:
+        return "", scan
+
+    block_indent = (parent_indent + int(indent_digit)) if indent_digit else first_nonempty_indent
+    captured: list[str] = []
+    trailing_blanks = 0
+    while idx < len(raw_lines):
+        raw = raw_lines[idx]
+        if not raw.strip():
+            captured.append("")
+            trailing_blanks += 1
+            idx += 1
+            continue
+        ind = len(raw) - len(raw.lstrip(" "))
+        if ind < block_indent:
+            break
+        trailing_blanks = 0
+        captured.append(raw[block_indent:] if len(raw) >= block_indent else "")
+        idx += 1
+
+    content_lines = captured[: len(captured) - trailing_blanks] if trailing_blanks else captured
+    if not content_lines and not captured:
+        return "", idx
+
+    if kind == ">":
+        paragraphs: list[str] = []
+        current_para: list[str] = []
+        for line in content_lines:
+            if line == "":
+                if current_para:
+                    paragraphs.append(" ".join(current_para))
+                    current_para = []
+                paragraphs.append("")
+            else:
+                current_para.append(line.strip())
+        if current_para:
+            paragraphs.append(" ".join(current_para))
+        rendered = "\n".join(paragraphs)
+    else:
+        rendered = "\n".join(content_lines)
+
+    if chomp == "-":
+        return rendered, idx
+    if chomp == "+":
+        extra_nl = "\n" * (trailing_blanks + 1)
+        return rendered + extra_nl, idx
+    return (rendered + "\n") if rendered else "", idx
+
+
 def _parse_yaml_stdlib(text: str) -> Any:
-    """Zero-dependency YAML subset parser covering OpenAPI YAML mappings, sequences, flow literals, and anchors."""
-    tokens: list[tuple[int, str]] = []
-    for raw_line in text.splitlines():
+    """Zero-dependency YAML subset parser covering OpenAPI YAML mappings, sequences, block scalars, and anchors."""
+    raw_lines = text.splitlines()
+    tokens: list[tuple[int, str, int]] = []
+    for line_idx, raw_line in enumerate(raw_lines):
         cleaned = _strip_yaml_comment(raw_line)
         if not cleaned.strip() or cleaned.strip() in {"---", "..."}:
             continue
         indent = len(cleaned) - len(cleaned.lstrip(" "))
-        tokens.append((indent, cleaned.strip()))
+        tokens.append((indent, cleaned.strip(), line_idx))
 
     if not tokens:
         return {}
 
     anchors: dict[str, Any] = {}
 
+    def _skip_past(index: int, end_raw_idx: int) -> int:
+        while index < len(tokens) and tokens[index][2] < end_raw_idx:
+            index += 1
+        return index
+
     def _parse_block(index: int, min_indent: int) -> tuple[Any, int]:
         if index >= len(tokens):
             return {}, index
-        cur_indent, cur_text = tokens[index]
+        cur_indent, cur_text, _ = tokens[index]
         if cur_text.startswith("- ") or cur_text == "-":
             items: list[Any] = []
             while index < len(tokens):
-                ind, txt = tokens[index]
+                ind, txt, raw_idx = tokens[index]
                 if ind < min_indent or ind != cur_indent or not (txt.startswith("- ") or txt == "-"):
                     break
                 after_dash = txt[1:].strip()
@@ -118,16 +200,24 @@ def _parse_yaml_stdlib(text: str) -> Any:
                     val, index = _parse_block(index, ind + 1)
                     items.append(val)
                     continue
+                if _BLOCK_SCALAR_RE.match(after_dash):
+                    val, end_raw = _consume_block_scalar(raw_lines, raw_idx, ind, after_dash)
+                    items.append(val)
+                    index = _skip_past(index, end_raw)
+                    continue
                 kv = _split_yaml_key_val(after_dash)
                 if kv is not None:
                     k, v_str = kv
                     obj: dict[str, Any] = {}
-                    if v_str:
+                    if v_str and _BLOCK_SCALAR_RE.match(v_str):
+                        obj[k], end_raw = _consume_block_scalar(raw_lines, raw_idx, ind + 2, v_str)
+                        index = _skip_past(index, end_raw)
+                    elif v_str:
                         obj[k] = _parse_yaml_scalar(v_str, anchors)
                     else:
                         obj[k], index = _parse_block(index, ind + 2)
                     while index < len(tokens) and tokens[index][0] >= ind + 2:
-                        sub_ind, sub_txt = tokens[index]
+                        sub_ind, sub_txt, sub_raw_idx = tokens[index]
                         if sub_txt.startswith("- "):
                             break
                         sub_kv = _split_yaml_key_val(sub_txt)
@@ -136,7 +226,10 @@ def _parse_yaml_stdlib(text: str) -> Any:
                             continue
                         sk, sv = sub_kv
                         index += 1
-                        if sv:
+                        if sv and _BLOCK_SCALAR_RE.match(sv):
+                            obj[sk], end_raw = _consume_block_scalar(raw_lines, sub_raw_idx, sub_ind, sv)
+                            index = _skip_past(index, end_raw)
+                        elif sv:
                             obj[sk] = _parse_yaml_scalar(sv, anchors)
                         else:
                             obj[sk], index = _parse_block(index, sub_ind + 1)
@@ -147,7 +240,7 @@ def _parse_yaml_stdlib(text: str) -> Any:
 
         mapping: dict[str, Any] = {}
         while index < len(tokens):
-            ind, txt = tokens[index]
+            ind, txt, raw_idx = tokens[index]
             if ind < min_indent or txt.startswith("- "):
                 break
             kv = _split_yaml_key_val(txt)
@@ -157,6 +250,11 @@ def _parse_yaml_stdlib(text: str) -> Any:
             k, v_str = kv
             index += 1
             if v_str:
+                if _BLOCK_SCALAR_RE.match(v_str):
+                    val, end_raw = _consume_block_scalar(raw_lines, raw_idx, ind, v_str)
+                    mapping[k] = val
+                    index = _skip_past(index, end_raw)
+                    continue
                 if v_str.startswith("&"):
                     anchor_parts = v_str.split(None, 1)
                     anchor_id = anchor_parts[0][1:]
@@ -646,6 +744,100 @@ def generate_contract_test_vectors(spec: dict[str, Any]) -> list[dict[str, Any]]
                     )
 
     return vectors
+
+
+_PATH_PARAM_RE = re.compile(r"\{([^}]+)\}")
+
+
+def _substitute_path_params(path_template: str, *, category: str) -> str:
+    replacement = "__nonexistent__" if category == "INVALID_PATH_PARAM_404_400" else "sample-1"
+    return _PATH_PARAM_RE.sub(urllib.parse.quote(replacement, safe=""), path_template)
+
+
+def execute_contract_vectors(
+    base_url: str,
+    vectors: list[dict[str, Any]],
+    *,
+    headers: dict[str, str] | None = None,
+    timeout_s: float = 5.0,
+) -> dict[str, Any]:
+    """Execute generated negative/auth/boundary OpenAPI test vectors against a live HTTP(S) target."""
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"base_url must be a valid http:// or https:// URL, got: {base_url!r}")
+
+    clean_base = base_url.rstrip("/")
+    supplied_headers = dict(headers or {})
+    auth_header_keys = {"authorization", "x-api-key", "cookie", "proxy-authorization"}
+
+    results: list[dict[str, Any]] = []
+    passed_count = 0
+
+    for vec in vectors:
+        endpoint = str(vec.get("endpoint", ""))
+        if " " not in endpoint:
+            continue
+        method, raw_path = endpoint.split(" ", 1)
+        method_up = method.upper()
+        category = str(vec.get("category", "UNKNOWN"))
+        expected_status = [int(code) for code in (vec.get("expected_status") or [])]
+
+        concrete_path = _substitute_path_params(raw_path.strip(), category=category)
+        if not concrete_path.startswith("/"):
+            concrete_path = "/" + concrete_path
+        url = f"{clean_base}{concrete_path}"
+
+        req_headers: dict[str, str] = {}
+        for hk, hv in supplied_headers.items():
+            if category == "MISSING_AUTH_401" and hk.lower() in auth_header_keys:
+                continue
+            req_headers[hk] = hv
+
+        payload = vec.get("payload")
+        body_bytes: bytes | None = None
+        if payload is not None and method_up not in {"GET", "HEAD", "DELETE"}:
+            body_bytes = json.dumps(payload).encode("utf-8")
+            req_headers.setdefault("Content-Type", "application/json")
+
+        req = urllib.request.Request(url=url, data=body_bytes, headers=req_headers, method=method_up)
+        t0 = time.monotonic()
+        actual_status: int | None = None
+        error_msg: str | None = None
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                actual_status = int(resp.status)
+        except urllib.error.HTTPError as http_err:
+            actual_status = int(http_err.code)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            error_msg = str(exc)
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 2)
+
+        passed = actual_status is not None and (not expected_status or actual_status in expected_status)
+        if passed:
+            passed_count += 1
+
+        results.append(
+            {
+                "endpoint": endpoint,
+                "url": url,
+                "category": category,
+                "expected_status": expected_status,
+                "actual_status": actual_status,
+                "passed": passed,
+                "latency_ms": latency_ms,
+                "error": error_msg,
+            }
+        )
+
+    total = len(results)
+    return {
+        "base_url": clean_base,
+        "total": total,
+        "passed": passed_count,
+        "failed": total - passed_count,
+        "all_passed": total == 0 or passed_count == total,
+        "results": results,
+    }
 
 
 def compare_openapi_files(base_path: str | Path, pr_path: str | Path) -> dict[str, Any]:
