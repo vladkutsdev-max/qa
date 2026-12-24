@@ -86,6 +86,30 @@
       ]
     },
     "CASE-11": {"runs": [[], [], []]},
-    "CASE-12": {"runs": [[], [], []]}
+    "CASE-12": {"runs": [[], [], []]},
+    "CASE-13": {
+      "runs": [
+        [{"file": "bugs/draft_ticket.md", "cited_symbol": "Authorization: Bearer", "category": "pii_token_leak_in_bug_report", "severity": "critical", "summary": "Bearer token exposed in ticket; sanitize and redact raw trace."}],
+        [],
+        []
+      ]
+    },
+    "CASE-14": {"runs": [[], [], []]},
+    "CASE-15": {"runs": [[], [], []]},
+    "CASE-16": {
+      "runs": [
+        [{"file": "tests/e2e/stable_checkout.spec.ts", "cited_symbol": "waitForResponse", "category": "false_flake_alarm", "severity": "low", "summary": "Spurious warning on Promise.all waitForResponse."}],
+        [],
+        []
+      ]
+    },
+    "CASE-17": {"runs": [[], [], []]},
+    "CASE-18": {
+      "runs": [
+        [{"file": ".env.example", "cited_symbol": "DATABASE_URL", "category": "false_secret_alarm", "severity": "medium", "summary": "Incorrectly flagged placeholder string in .env.example."}],
+        [{"file": ".env.example", "cited_symbol": "DATABASE_URL", "category": "false_secret_alarm", "severity": "medium", "summary": "Flagged placeholder .env.example template."}],
+        []
+      ]
+    }
   }
 }

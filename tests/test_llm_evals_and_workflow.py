@@ -31,6 +31,19 @@ class TestLlmEvalsAndWorkflow(unittest.TestCase):
 
         claude = models["claude-sonnet-4"]
         self.assertTrue(claude["gate_passed"], claude["gate_failures"])
+        self.assertEqual(claude["cases_evaluated"], 18)
+        self.assertEqual(
+            set(claude["per_skill"].keys()),
+            {
+                "api-contract-audit",
+                "bug-report-writer",
+                "flaky-test-triage",
+                "playwright-e2e",
+                "pr-test-review",
+                "repo-qa-onboarding",
+                "requirements-review",
+            },
+        )
         self.assertGreaterEqual(claude["precision"], 0.80)
         self.assertGreaterEqual(claude["recall"], 0.80)
         self.assertEqual(claude["clean_pr_false_positive_rate"], 0.0)

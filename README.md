@@ -4,56 +4,61 @@
 [![Demo Suites & Pages Report](https://github.com/vladkutsdev-max/qa/actions/workflows/demo-tests.yml/badge.svg)](https://github.com/vladkutsdev-max/qa/actions/workflows/demo-tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-CLI utilities, safety hooks, Playwright/pytest starter templates, and evaluation scripts for QA workflows.
+Polyglot QA CI toolkit, SARIF/OpenAPI/HAR analyzers, Pydantic + OpenTelemetry schemas, universal codebase onboarding, MCP server, guard hooks, and Playwright/pytest starters.
 
-**Problem:** Raw HAR traces leak tokens into prompts, regex-less git hooks miss reordered flags, uncalibrated PR bots create false-positive noise, and starter templates often ship without lockfiles or negative tests.
+**Problem:** Raw HAR traces leak tokens into prompts, single-line regex scanners break on TS/JS code and docstrings, uncalibrated PR bots create noise, and onboarding AI agents onto legacy/compliance codebases relies on empty templates.
 
-**Solution:** Deterministic Python CLIs handle parsing, OpenAPI diffing, HAR redaction, and basic static checks first; optional Agent Skills (`skills/`) and guard hooks (`hooks/qa_guard.py`) layer onto Claude Code, Codex CLI, Copilot CLI, or Gemini CLI only if you want agent integration.
+**Solution:** Deterministic Python CLIs (`qa-diff-risk` with per-hunk Python AST + JS/TS lexer + SARIF 2.1.0, `qa-contract-diff` with OpenAPI YAML/JSON + negative vector generation, `har-sanitizer`, `report-summary` with OpenTelemetry `traceparent` correlation, `qa-flake-tracker`, `qa-onboard`) handle parsing and gating first; optional Pydantic v2/OpenTelemetry runtime validation, Agent Skills (`skills/`), and rewritten-path `qa_guard.py` hooks attach to any stack with zero required external dependencies in stdlib mode.
 
 ---
 
 ## Quick Start (Choose One Path)
 
-### Path A: CLI, Python Library, or GitHub Action (Zero Agent Setup)
+### Path A: CLI, Python Library, SARIF, or GitHub Action (Zero Agent Setup)
 
 ```bash
-pipx install git+https://github.com/vladkutsdev-max/qa.git
+pipx install "git+https://github.com/vladkutsdev-max/qa.git"
+# Optional extras: .[full] installs pydantic, opentelemetry-api, and pyyaml
 
-qa-diff-risk --repo . --base origin/main --fail-on-blocking
-qa-contract-diff --base openapi-base.json --pr openapi-pr.json --fail-on-breaking
+qa-diff-risk --repo . --base origin/main --fail-on-blocking --sarif-out qa.sarif.json
+qa-contract-diff --base openapi-base.yaml --pr openapi-pr.yaml --generate-vectors --fail-on-breaking
 har-sanitizer --in capture.har --out capture.sanitized.har --inspect
-report-summary --input junit.xml --markdown --fail-on-error
+report-summary --input junit.xml --har capture.sanitized.har --markdown --fail-on-error
+qa-flake-tracker --report junit.xml --db .qa-history.db --quarantine-check --json
+qa-onboard --target . --write --generate-missing-skills
 ```
 
 ```python
-# Programmatic Python API
-from qa_toolbox import analyze_diff_risk, check_contract_diff, sanitize_har, summarize_report
+# Clean Python library API
+from qa_toolbox import analyze_diff_risk, check_contract_diff, diff_risk_to_sarif, onboard_repository
 
 risk = analyze_diff_risk(repo_path=".", base_ref="origin/main")
-print(risk["blocking_findings"], risk["advisory_findings"])
+sarif = diff_risk_to_sarif(risk)
+ctx = onboard_repository("/path/to/product-repo", write_artifacts=True, generate_missing_skills=True)
 ```
 
-Or drop [`action.yml`](action.yml) straight into `.github/workflows/`: `uses: vladkutsdev-max/qa@v1`
+Or drop [`action.yml`](action.yml) into `.github/workflows/`: `uses: vladkutsdev-max/qa@v1` (exports Markdown PR summary + `sarif-path` for GitHub Code Scanning).
 
-### Path B: Playwright Starter or Full Agent Setup
+### Path B: Playwright Starter or Full Multi-Agent Onboarding
 
 ```bash
 # Minimal standalone Playwright + @axe-core/playwright starter
 cp -r templates/playwright-ts /path/to/your-app-e2e && cd /path/to/your-app-e2e && npm ci && npx tsc --noEmit
 
-# Or install skills, guard hooks, AGENTS.md, and MCP config into a target repo
+# Or install skills, guard hooks, MCP config, grounded .agents/qa-context.md, and domain skills into any repo
 python3 bin/install.py --auto --agent all --target /path/to/your-repo
+# (or after pipx install: qa-install --auto --agent all --target /path/to/your-repo)
 ```
 
 ---
 
-## Limitations & When NOT to Use This
+## Architecture & Honest Boundaries
 
-- **Partial diff & heuristic boundaries:** `diff_risk.py` combines Python stdlib `ast` inspection (catching SQLi f-strings, `shell=True`, and `time.sleep` calls without docstring false positives) with path rules split into `blocking_findings` vs `advisory_findings`. Unmodified outer file context is still absent in short unified hunks (see 8-PR OSS benchmark: docstring edits in `.py` files can trigger `missing_test_changes` FP, while non-`route`-named endpoints like `flask/sansio/scaffold.py` miss path detection).
-- **Guardrails are not full sandboxing:** `qa_guard.py` stops common mistakes (`.env`/raw `.har` staging, force-push flags, prompt injections), but determined bypasses require OS/container sandboxing and read-only DB credentials ([`SECURITY.md`](SECURITY.md)).
-- **Automated CI covers Linux & Windows:** `verify (ubuntu-latest)` and `verify (windows-latest)` run on every push/PR; `verify-macos` runs on manual `workflow_dispatch` because free-tier GitHub macOS queues time out after ~15m ([`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#6-why-automated-ci-gates-linux--windows-while-verify-macos-is-manual)).
-- **Org docs are reference frameworks, not customer case studies:** Strategy/ROI docs in `docs/` are proposed models inferred from engineering practice—clearly separated from measured benchmarks below.
-- **When NOT to use:** Don't adopt the skill/MCP layer if you only need standard CI checks; use Path A (`pipx install` / `action.yml`) or [`templates/playwright-ts/`](templates/playwright-ts/) standalone instead.
+- **Polyglot static engine + known partial-hunk limits:** `diff_risk.py` runs per-hunk Python AST checks, a comment/string-aware JS/TS lexical scanner (multi-line `waitForTimeout`, `innerHTML` XSS, SQL `${...}` templates, `eval()`, routes), plus custom `.agents/qa-rules/*.json` / Python `entry_points` plugins (`plugins.py`). When `repo_path` is passed on disk, full-file AST checks suppress pure docstring-only `.py` edits; partial offline diffs without disk access preserve baseline blind spots (recorded in the 8-PR OSS benchmark).
+- **Guardrails are not full sandboxing:** `qa_guard.py` stops common accidents (`.env`/raw `.har` staging, force-push flags, prompt injections), while determined bypasses require ephemeral containers ([`Dockerfile`](Dockerfile)) and read-only DB credentials ([`SECURITY.md`](SECURITY.md)).
+- **Protocol-complete MCP server ([`server.py`](mcp/servers/qa-toolbox-mcp/server.py)):** Supports dual `Content-Length` + newline-delimited JSON-RPC framing, strict `inputSchema` validation (`-32602`), `10` tools (including `onboard_repository`), `resources/list` (`qa://skills/*`, `qa://schemas/*`), and `prompts/list`.
+- **Automated CI covers Linux & Windows:** `verify (ubuntu-latest)` and `verify (windows-latest)` plus external wheel packaging tests run on every push/PR; `verify-macos` runs on manual `workflow_dispatch` ([`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#6-why-automated-ci-gates-linux--windows-while-verify-macos-is-manual)).
+- **Org docs are reference frameworks, not customer case studies:** Strategy/ROI docs in `docs/` are proposed models clearly separated from measured benchmarks below.
 
 ---
 
@@ -66,7 +71,7 @@ python3 bin/install.py --auto --agent all --target /path/to/your-repo
 | [**SauceDemo Playwright + a11y**](examples/saucedemo-playwright/README.md) | `18` Playwright TypeScript + `@axe-core/playwright` specs, Page Objects, `5` verified bug reports (`BUG-01`–`BUG-05`), live HTML report | `cd examples/saucedemo-playwright && npm test` ([GitHub Pages](https://vladkutsdev-max.github.io/qa/)) |
 | [**Flake-Healing Check**](examples/flake-healing/README.md) | Before-vs-after fix for 3 flake classes keeping exact assertions (`30/30` via `--repeat-each=10`) | `cd examples/flake-healing && npm run test:after` |
 | [**Restful-Booker + Shadow Ledger**](examples/restful-booker-api/README.md) | `10` API contract checks against Restful-Booker + local SQLite shadow-ledger demo *(app-owned SQL lives in `e2e-workflow`)* | `pytest -v examples/restful-booker-api/tests` |
-| [**LLM Evaluation Harness**](evals/llm_evaluations/README.md) | 12-case golden set (8 bug cases + 4 clean negatives), per-skill F1 breakdown, hallucination check, `AI ON` vs `AI OFF`, `--check-regression` | `python3 tools/qa-llm-eval` |
+| [**LLM Evaluation Harness**](evals/llm_evaluations/README.md) | 18-case golden set across **all 7 Agent Skills** (11 bug cases + 7 clean negatives), per-skill F1, hallucination check, `AI ON` vs `AI OFF`, `--check-regression` | `python3 tools/qa-llm-eval` |
 | [**Deterministic Routing & Heuristic Checks**](evals/README.md) | Non-LLM keyword trigger coverage (`14/14`) and static `diff_risk` diff fixtures (`4/4`) | `python3 tools/eval-skills` |
 | [**Mutation Check**](examples/mutation-check/README.md) | `4/4` injected bug checks killing auth/boundary/rounding mutants | `python3 tools/qa-mutation-check` |
 
@@ -76,7 +81,8 @@ python3 bin/install.py --auto --agent all --target /path/to/your-repo
 
 ## Reference Docs & Security
 
-- **Security & Limitations:** [`SECURITY.md`](SECURITY.md) (threat model, known `qa_guard.py` bypasses, untrusted prompt boundaries), [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)
+- **Security & Limitations:** [`SECURITY.md`](SECURITY.md), [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)
+- **Plugin & Rule Authoring:** [`CONTRIBUTING.md`](CONTRIBUTING.md), [`packs/rules/README.md`](packs/rules/README.md)
 - **Proposed Frameworks (Reference Only):** [`docs/AI_ENABLEMENT_STRATEGY.md`](docs/AI_ENABLEMENT_STRATEGY.md), [`docs/AI_METRICS.md`](docs/AI_METRICS.md), [`docs/TEAM_TRAINING_AND_GOVERNANCE.md`](docs/TEAM_TRAINING_AND_GOVERNANCE.md)
 - **Technical Write-Up & Career Notes:** [`docs/LAUNCH_POST.md`](docs/LAUNCH_POST.md), [`docs/career/INTERVIEW_NOTES.md`](docs/career/INTERVIEW_NOTES.md)
-- **Project Lifecycle:** [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), [`ROADMAP.md`](ROADMAP.md)
+- **Project Lifecycle:** [`CHANGELOG.md`](CHANGELOG.md), [`ROADMAP.md`](ROADMAP.md)

@@ -40,24 +40,30 @@ jobs:
           python examples/external-dogfood/run_oss_benchmark.py
           python examples/e2e-workflow/run_workflow.py
 
-      - name: Run QA Doctor diagnostics
-        run: python tools/qa-doctor --target .
+      - name: Run QA Doctor & Universal Onboard diagnostics
+        run: |
+          python tools/qa-doctor --target .
+          python tools/qa-onboard --target . --json > /dev/null
 
       - name: Validate JSON manifests, packs, hooks, schemas, evals, examples, and presets
         run: |
           python -c "import json, pathlib; files = [pathlib.Path(p) for p in ('plugin.json','hooks.json','mcp_config.json')]; [files.extend(pathlib.Path(d).rglob('*.json')) for d in ('.agents','.claude-plugin','.devcontainer','evals','examples/e2e-workflow','mcp','packs','schemas','templates')]; [json.loads(f.read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON files')"
 
-      - name: Test cross-platform Python installer (--auto & --pack)
+      - name: Test cross-platform Python installer (--auto & --pack & hooks path rewrite)
         shell: bash
         run: |
           python bin/install.py --list
           TMP_DIR="$(mktemp -d)"
-          printf '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@playwright/test":"1.66.1"}}\n' > "$TMP_DIR/package.json"
+          printf '{"dependencies":{"react":"19.0.0","@angular/core":"19.0.0"},"devDependencies":{"@playwright/test":"1.66.1"}}\n' > "$TMP_DIR/package.json"
+          printf 'patient_id,booking_id\n' > "$TMP_DIR/booking.sql"
           python bin/install.py --auto --agent all --target "$TMP_DIR"
           test -f "$TMP_DIR/.agents/skills/playwright-e2e/SKILL.md"
           test -f "$TMP_DIR/.claude/skills/playwright-e2e/SKILL.md"
           test -f "$TMP_DIR/.agents/hooks.json"
           test -f "$TMP_DIR/.agents/hooks/qa_guard.py"
+          test -f "$TMP_DIR/.agents/project-context.json"
+          test -f "$TMP_DIR/.agents/qa-context.md"
+          grep -q "./.agents/hooks/qa_guard.py" "$TMP_DIR/.agents/hooks.json"
           test -f "$TMP_DIR/.mcp.json"
           test -f "$TMP_DIR/AGENTS.md"
           test -f "$TMP_DIR/CLAUDE.md"
@@ -103,13 +109,36 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Ruff lint, Python coverage (>=80%), and mutation checks
+      - name: Run Ruff lint, full Python coverage (>=80%), and mutation checks
         run: |
-          python -m pip install --no-cache-dir "ruff==0.9.9" "coverage==7.6.12"
-          ruff check tools hooks tests mcp bin examples evals
+          python -m pip install --no-cache-dir "ruff==0.9.9" "coverage==7.6.12" "setuptools>=68.0" "pydantic>=2.7"
+          ruff check tools hooks tests mcp bin examples evals setup.py
           coverage run --source=tools/qa_toolbox,hooks -m unittest discover -s tests
-          coverage report --omit="tools/qa_toolbox/cli.py" --fail-under=80
+          coverage report --fail-under=80
           python tools/qa-mutation-check
+
+      - name: Verify pip wheel packaging and installed CLIs outside repo checkout
+        run: |
+          VENV_DIR="$(mktemp -d)"
+          WORK_DIR="$(mktemp -d)"
+          python -m venv "$VENV_DIR"
+          "$VENV_DIR/bin/pip" install --no-cache-dir --no-build-isolation --no-deps .
+          cp evals/quality_evals/secret_leak_skip_sample.diff "$WORK_DIR/sample.diff"
+          printf '{"dependencies":{"react":"19.0.0"}}\n' > "$WORK_DIR/package.json"
+          (
+            cd "$WORK_DIR"
+            "$VENV_DIR/bin/qa-doctor" --target "$WORK_DIR"
+            "$VENV_DIR/bin/validate-skills"
+            "$VENV_DIR/bin/qa-onboard" --target "$WORK_DIR" --write --generate-missing-skills
+            set +e
+            "$VENV_DIR/bin/qa-diff-risk" --diff-file "$WORK_DIR/sample.diff" --fail-on-blocking --sarif > "$WORK_DIR/out.sarif"
+            EC=$?
+            set -e
+            test "$EC" -eq 1
+            test -s "$WORK_DIR/out.sarif"
+            test -f "$WORK_DIR/.agents/qa-context.md"
+          )
+          rm -rf "$VENV_DIR" "$WORK_DIR"
 
       - uses: actions/setup-node@v4
         with:
@@ -138,4 +167,4 @@ jobs:
     needs: [verify-os, lint-and-typecheck]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "All OS (Linux + Windows), Ruff, lockfile, and TypeScript checks passed"
+      - run: echo "All OS (Linux + Windows), Ruff, packaging, coverage, lockfile, and TypeScript checks passed"

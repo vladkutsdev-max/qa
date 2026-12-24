@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan a target repository and emit a JSON QA onboarding profile."""
+"""Scan a target repository and emit a grounded JSON QA onboarding profile."""
 
 from __future__ import annotations
 
@@ -14,24 +14,24 @@ for parent in _SCRIPT_PATH.parents:
         sys.path.insert(0, str(parent / "tools"))
         break
 
-from qa_toolbox.bootstrap import detect_project_profile  # noqa: E402
+from qa_toolbox.onboard import analyze_repository_context  # noqa: E402
 
 
 def discover_details(target_dir: str) -> dict[str, object]:
-    profile = detect_project_profile(target_dir)
+    profile = analyze_repository_context(target_dir)
     root = Path(target_dir).resolve()
 
     seed_files = [str(p.relative_to(root)) for p in root.glob("**/seed*.spec.*")][:10]
-    workflow_files = [str(p.relative_to(root)) for p in (root / ".github" / "workflows").glob("*.y*ml")] if (root / ".github" / "workflows").is_dir() else []
-    openapi_files = [str(p.relative_to(root)) for p in root.glob("**/openapi*.y*ml")][:10] + [
-        str(p.relative_to(root)) for p in root.glob("**/openapi*.json")
-    ][:10]
+    workflow_files = (
+        [str(p.relative_to(root)) for p in (root / ".github" / "workflows").glob("*.y*ml")]
+        if (root / ".github" / "workflows").is_dir()
+        else []
+    )
 
     return {
         **profile,
         "seed_specs": seed_files,
         "github_workflows": sorted(workflow_files),
-        "openapi_specs": sorted(set(openapi_files)),
     }
 
 

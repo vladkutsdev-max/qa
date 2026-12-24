@@ -2,7 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased] — Staged Feature Series (`day1` / `day2` / `day3`)
+## [1.4.0] — 2026-12-24
+
+### SOTA Architecture, Bug Fixes & Packaging
+- **Single-Source CLI & Out-of-Tree Wheel Packaging (`cli.py`, `pyproject.toml`, `setup.py`, `_paths.py`):**
+  - Eliminated CLI drift between `tools/qa-*` wrappers and installed `pipx`/`uvx` entrypoints (`--fail-on-blocking`, `--use-cache`, `--sarif`, `--out`, `--generate-vectors`), added `qa-flake-tracker`, `qa-onboard`, `qa-install`, `qa-validate-output`, and `qa-toolbox-mcp` scripts, removed `--omit="tools/qa_toolbox/cli.py"` from CI coverage, synced version `1.4.0`, and verified wheel installs outside git checkouts in CI.
+- **Fixed Hook Target Rewriting & CI Concurrency (`installer.py`, `demo-tests.yml`):**
+  - Rewrote `.agents/hooks.json` command paths cleanly from `./hooks/qa_guard.py` to `./.agents/hooks/qa_guard.py` and verified live installed-hook execution inside target directories.
+  - Enabled `cancel-in-progress` on `pull_request` events, `timeout-minutes: 15`, and npm dependency caching inside [`.github/workflows/demo-tests.yml`](.github/workflows/demo-tests.yml).
+- **Polyglot Per-Hunk AST + JS/TS Lexer + SARIF 2.1.0 (`diff_risk.py`, `sarif.py`, `action.yml`):**
+  - Switched unified diff analysis to per-hunk Python AST parsing (with optional full-file docstring suppression on disk), added a comment/string-aware JS/TS/Playwright lexer (`waitForTimeout`, `innerHTML`, `eval`, SQL `${...}`, routes), and exported SARIF 2.1.0 via `--sarif` / `action.yml`.
+- **OpenAPI YAML + `allOf`/`oneOf` + Negative Test Generator (`contract_diff.py`):**
+  - Added built-in zero-dependency YAML subset parsing (and optional `PyYAML` support), `allOf` flattening, `oneOf`/`anyOf` removal detection, and deterministic negative/boundary API test vector synthesis (`--generate-vectors`).
+- **Pydantic v2 + Stdlib Validation & OpenTelemetry Correlation (`models.py`, `telemetry.py`, `reports.py`, `flake_tracker.py`):**
+  - Added Pydantic v2 + stdlib fallback contracts (`schemas/project_context.schema.json`, `schemas/agent_output.schema.json`) and W3C `traceparent` extraction/correlation linking failing tests to HAR captures, JSONL spans, and SQLite flake history.
+- **Universal Codebase Onboarding, Plugin SPI, Upgraded MCP & 7-Skill Evals (`onboard.py`, `plugins.py`, `server.py`, `evals/llm_evaluations/`):**
+  - Added deep endpoint/model/command extraction and automatic domain skill + rule generation for Healthcare/PII, Magento, Booking SPAs, Automotive DMS, and Insurance stacks.
+  - Upgraded `qa-toolbox-mcp` to support dual `Content-Length` + NDJSON framing, strict `inputSchema` validation, `resources/list` + `prompts/list`, and `onboard_repository`; expanded `golden_dataset.json` to 18 cases across all 7 Agent Skills.
+
+## [Unreleased / Merged PR #6] — `day1` / `day2` / `day3`
 
 ### Tool Quality & False-Positive Fixes
 - **Fixed `AUTHORS` false positive in `diff_risk.py` (`CRITICAL auth_rbac`):** Tightened token boundary anchors after multi-PR OSS dogfooding revealed `pytest-dev/pytest#15707` (`AUTHORS`) wrongly matched unanchored `auth` rules; also added `routing`/`routers` matching so `tiangolo/fastapi#17000` detects `api_contract`.

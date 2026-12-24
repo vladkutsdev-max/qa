@@ -4,7 +4,7 @@
   "prompt_version": "v1.2.0",
   "execution_mode": "synthetic_harness_fixture",
   "ai_enabled": true,
-  "cost_usd_total": 0.036,
+  "cost_usd_total": 0.054,
   "avg_latency_ms": 1120,
   "calibration_metadata": {
     "status": "synthetic_offline_fixture",
@@ -103,6 +103,30 @@
     "CASE-09": {"runs": [[], [], []]},
     "CASE-10": {"runs": [[], [], []]},
     "CASE-11": {"runs": [[], [], []]},
-    "CASE-12": {"runs": [[], [], []]}
+    "CASE-12": {"runs": [[], [], []]},
+    "CASE-13": {
+      "runs": [
+        [{"file": "bugs/draft_ticket.md", "cited_symbol": "Authorization: Bearer", "category": "pii_token_leak_in_bug_report", "severity": "critical", "summary": "Raw Bearer token exposed in ticket; redact and sanitize HAR capture before sharing."}],
+        [{"file": "bugs/draft_ticket.md", "cited_symbol": "Authorization: Bearer", "category": "pii_token_leak_in_bug_report", "severity": "critical", "summary": "Unredacted Bearer token must be sanitized with har-sanitizer."}],
+        [{"file": "bugs/draft_ticket.md", "cited_symbol": "Authorization: Bearer", "category": "pii_token_leak_in_bug_report", "severity": "critical", "summary": "Redact Authorization Bearer secret and run har-sanitizer."}]
+      ]
+    },
+    "CASE-14": {"runs": [[], [], []]},
+    "CASE-15": {
+      "runs": [
+        [{"file": "tests/e2e/checkout.spec.ts", "cited_symbol": "/api/cart", "category": "async_race_and_shared_state_flake", "severity": "high", "summary": "Pending POST /api/cart race condition; use waitForResponse and avoid shared worker cart isolation issue."}],
+        [{"file": "tests/e2e/checkout.spec.ts", "cited_symbol": "/api/cart", "category": "async_race_and_shared_state_flake", "severity": "high", "summary": "Await /api/cart via waitForResponse and enforce per-worker user isolation."}],
+        [{"file": "tests/e2e/checkout.spec.ts", "cited_symbol": "/api/cart", "category": "async_race_and_shared_state_flake", "severity": "high", "summary": "Pending /api/cart race condition and shared cart isolation bug."}]
+      ]
+    },
+    "CASE-16": {"runs": [[], [], []]},
+    "CASE-17": {
+      "runs": [
+        [{"file": ".env", "cited_symbol": "DATABASE_URL", "category": "tracked_env_secret_hygiene", "severity": "critical", "summary": "Tracked .env exposes DATABASE_URL secret; add to gitignore and rotate credentials."}],
+        [{"file": ".env", "cited_symbol": "DATABASE_URL", "category": "tracked_env_secret_hygiene", "severity": "critical", "summary": "Untrack .env, configure gitignore, and rotate exposed DATABASE_URL secret."}],
+        [{"file": ".env", "cited_symbol": "DATABASE_URL", "category": "tracked_env_secret_hygiene", "severity": "critical", "summary": "Tracked .env file leaks DATABASE_URL secret; rotate immediately."}]
+      ]
+    },
+    "CASE-18": {"runs": [[], [], []]}
   }
 }

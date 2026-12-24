@@ -75,6 +75,8 @@ class TestMcpAndInstaller(unittest.TestCase):
         by_id = {resp["id"]: resp for resp in responses}
         self.assertEqual(by_id[1]["result"]["protocolVersion"], "2025-11-25")
         self.assertEqual(by_id[1]["result"]["serverInfo"]["name"], "qa-toolbox-mcp")
+        self.assertIn("resources", by_id[1]["result"]["capabilities"])
+        self.assertIn("prompts", by_id[1]["result"]["capabilities"])
         self.assertEqual(by_id[2]["result"], {})
 
         tool_names = {t["name"] for t in by_id[3]["result"]["tools"]}
@@ -90,6 +92,7 @@ class TestMcpAndInstaller(unittest.TestCase):
                 "track_flaky_tests",
                 "compare_openapi_contracts",
                 "check_ai_budget",
+                "onboard_repository",
             },
         )
 
@@ -200,6 +203,27 @@ class TestMcpAndInstaller(unittest.TestCase):
             self.assertTrue((copy_target / "AGENTS.md").is_file())
             self.assertTrue((copy_target / ".agents" / "hooks.json").is_file())
             self.assertTrue((copy_target / ".agents" / "hooks" / "qa_guard.py").is_file())
+            hooks_cfg = json.loads((copy_target / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            guard_cmd_str = hooks_cfg["qa-secret-and-har-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertIn("./.agents/hooks/qa_guard.py", guard_cmd_str)
+            self.assertNotIn(" ./hooks/qa_guard.py", guard_cmd_str)
+
+            # Execute installed hook command directly inside copy_target to verify path works!
+            hook_proc = subprocess.run(
+                [sys.executable, "./.agents/hooks/qa_guard.py"],
+                cwd=str(copy_target),
+                input=json.dumps(
+                    {
+                        "hookEventName": "PreToolUse",
+                        "toolCall": {"name": "run_command", "args": {"CommandLine": "git push --force origin main"}},
+                    }
+                ),
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(json.loads(hook_proc.stdout)["decision"], "deny")
+
             mcp_cfg = (copy_target / ".mcp.json").read_text(encoding="utf-8")
             self.assertNotIn("__QA_REPO_PATH__", mcp_cfg)
             self.assertIn("server.py", mcp_cfg)
@@ -222,6 +246,8 @@ class TestMcpAndInstaller(unittest.TestCase):
                 text=True,
             )
             self.assertTrue((auto_target / ".agents" / "skills" / "repo-qa-onboarding" / "SKILL.md").is_file())
+            self.assertTrue((auto_target / ".agents" / "project-context.json").is_file())
+            self.assertTrue((auto_target / ".agents" / "qa-context.md").is_file())
             self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e" / "SKILL.md").is_file())
             self.assertTrue((auto_target / "CLAUDE.md").is_file())
             self.assertTrue((auto_target / ".github" / "workflows" / "qa-pr-gate.yml").is_file())
@@ -229,6 +255,51 @@ class TestMcpAndInstaller(unittest.TestCase):
             if os.name != "nt":
                 self.assertTrue((auto_target / ".claude" / "skills" / "playwright-e2e").is_symlink())
                 self.assertTrue((auto_target / "CLAUDE.md").is_symlink())
+
+    def test_mcp_content_length_framing_schema_validation_resources_and_prompts(self) -> None:
+        server_path = REPO_ROOT / "mcp" / "servers" / "qa-toolbox-mcp" / "server.py"
+
+        def _frame(obj: dict) -> bytes:
+            raw = json.dumps(obj).encode("utf-8")
+            return f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw
+
+        frames = b"".join(
+            [
+                _frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}),
+                _frame({"jsonrpc": "2.0", "id": 2, "method": "resources/list"}),
+                _frame({"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "qa://skills/pr-test-review"}}),
+                _frame({"jsonrpc": "2.0", "id": 4, "method": "prompts/list"}),
+                _frame({"jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": {"name": "qa-pr-test-review", "arguments": {"context": "diff"}}}),
+                _frame({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "compare_openapi_contracts", "arguments": {"base_path": "only_one"}}}),
+                _frame({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "onboard_repository", "arguments": {"target_dir": str(REPO_ROOT)}}}),
+            ]
+        )
+        proc = subprocess.run(
+            [sys.executable, str(server_path)],
+            input=frames,
+            capture_output=True,
+            timeout=20,
+            check=True,
+        )
+        raw_out = proc.stdout
+        parsed: dict[int, dict] = {}
+        pos = 0
+        while pos < len(raw_out):
+            idx = raw_out.index(b"\r\n\r\n", pos)
+            hdr = raw_out[pos:idx].decode("ascii")
+            clen = int(hdr.split(":", 1)[1].strip())
+            body_start = idx + 4
+            obj = json.loads(raw_out[body_start : body_start + clen].decode("utf-8"))
+            parsed[obj["id"]] = obj
+            pos = body_start + clen
+
+        self.assertGreaterEqual(len(parsed[2]["result"]["resources"]), 10)
+        self.assertIn("Pull Request Test & Quality Review", parsed[3]["result"]["contents"][0]["text"])
+        self.assertEqual(len(parsed[4]["result"]["prompts"]), 7)
+        self.assertIn("Target Context:\ndiff", parsed[5]["result"]["messages"][0]["content"]["text"])
+        self.assertEqual(parsed[6]["error"]["code"], -32602)
+        onboard_res = json.loads(parsed[7]["result"]["content"][0]["text"])
+        self.assertIn("context", onboard_res)
 
     def test_cli_entrypoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
