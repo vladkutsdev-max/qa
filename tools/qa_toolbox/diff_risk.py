@@ -112,7 +112,7 @@ def _call_name(node: ast.Call) -> str:
 def _is_dynamic_sql_arg(node: ast.AST) -> bool:
     if isinstance(node, ast.JoinedStr):
         return True
-    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mod, ast.Add)):
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod | ast.Add):
         return True
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format"
 
@@ -255,7 +255,7 @@ def _analyze_python_ast(source: str, file_path: str, is_test: bool) -> list[dict
                     }
                 )
 
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not is_test:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not is_test:
             for dec in node.decorator_list:
                 dec_name = _call_name(dec) if isinstance(dec, ast.Call) else (
                     dec.id if isinstance(dec, ast.Name) else getattr(dec, "attr", "")
@@ -305,7 +305,7 @@ def scan_test_antipatterns(content: str, file_path: str = "<input>") -> list[dic
         if ast_tree is not None:
             raw_lines = content.splitlines()
             for node in ast.walk(ast_tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                     for dec in node.decorator_list:
                         dec_line = int(getattr(dec, "lineno", 1) or 1)
                         line_txt = raw_lines[dec_line - 1].strip() if 1 <= dec_line <= len(raw_lines) else ""
