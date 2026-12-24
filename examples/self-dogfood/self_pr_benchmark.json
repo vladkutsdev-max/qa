@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "repository": "vladkutsdev-max/qa",
+  "description": "Self-dogfooding benchmark running qa-diff-risk, Pydantic/stdlib contract validation, SARIF 2.1.0 export, and PR comment rendering across merged PRs #3-#7 of vladkutsdev-max/qa.",
+  "cases": [
+    {
+      "id": "SELF-PR-3",
+      "pr": 3,
+      "title": "v1.1.0: JSON Schemas, SHA-256 Caching, Mutation Check, OSS Dogfooding, Devcontainer & Coverage Gate",
+      "diff_path": "diffs/pr-3.diff",
+      "expected_risk_min": "CRITICAL",
+      "expected_blocking_count": 0,
+      "expected_tags": ["ci_infra", "api_contract", "healthcare_pii"],
+      "notes": "Touches .github/workflows/ci.yml, Dockerfile, schemas/*.schema.json, and healthcare testdata patterns; clean of blocking defects."
+    },
+    {
+      "id": "SELF-PR-4",
+      "pr": 4,
+      "title": "v1.2.0: QA Lead AI Enablement Strategy, Production LLM Evals, Real-DB E2E Workflow & Threat Model",
+      "diff_path": "diffs/pr-4.diff",
+      "expected_risk_min": "HIGH",
+      "expected_blocking_count": 2,
+      "expected_tags": ["ci_infra", "api_contract", "fixed_sleep", "web_security"],
+      "notes": "Includes intentionally vulnerable flake-healing demo fixtures (examples/flake-healing/app-server.mjs innerHTML + flaky-before.spec.ts waitForTimeout), validating real blocking detection."
+    },
+    {
+      "id": "SELF-PR-5",
+      "pr": 5,
+      "title": "v1.3.0: Staging-Scale 1,500-Row Concurrency Proof, macOS CI Transparency & Lead Defense Kit",
+      "diff_path": "diffs/pr-5.diff",
+      "expected_risk_min": "CRITICAL",
+      "expected_blocking_count": 0,
+      "expected_tags": ["ci_infra", "payments_billing"],
+      "notes": "Updates CI/demo workflows and k6 checkout load test."
+    },
+    {
+      "id": "SELF-PR-6",
+      "pr": 6,
+      "title": "Tool-First Docs, Python AST Diff Risk, Library API, action.yml & 8-PR OSS Benchmark",
+      "diff_path": "diffs/pr-6.diff",
+      "expected_risk_min": "HIGH",
+      "expected_blocking_count": 0,
+      "expected_tags": ["ci_infra", "api_contract"],
+      "notes": "Modifies CI workflow and diff_risk schema; clean AST analyzer behavior with zero dict.get() alert noise."
+    },
+    {
+      "id": "SELF-PR-7",
+      "pr": 7,
+      "title": "v1.4.0: SOTA Platform Architecture (Single-Source CLI, Polyglot AST/TS Lexer, SARIF, YAML OpenAPI, Pydantic + OTel, Universal Onboarding, MCP & 7-Skill Evals)",
+      "diff_path": "diffs/pr-7.diff",
+      "expected_risk_min": "CRITICAL",
+      "expected_blocking_count": 0,
+      "expected_tags": ["ci_infra", "healthcare_pii"],
+      "notes": "Large 57-file platform refactor. Previously produced 97 bogus api_contract_ast alerts from dict.get(); verifies noise elimination after AST route-decorator fix."
+    }
+  ]
+}

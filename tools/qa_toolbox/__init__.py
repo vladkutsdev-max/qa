@@ -11,6 +11,7 @@ from .contract_diff import (
     check_contract_diff,
     compare_openapi_files,
     compare_openapi_specs,
+    execute_contract_vectors,
     generate_contract_test_vectors,
     parse_openapi_text,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "diff_risk_to_sarif",
     "estimate_cost_usd",
     "evaluate_run_budget",
+    "execute_contract_vectors",
     "export_model_json_schema",
     "extract_har_traces",
     "extract_trace_ids_from_text",

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -298,9 +299,14 @@ def install(args: argparse.Namespace, qa_root: str | Path | None = None) -> int:
             if not args.dry_run:
                 mcp_data = json.loads(src_mcp.read_text(encoding="utf-8"))
                 qa_box = mcp_data.get("mcpServers", {}).get("qa-toolbox")
+                is_packaged = root.name == "qa-toolbox" and root.parent.name == "share"
                 if isinstance(qa_box, dict):
-                    qa_box["command"] = _python_cmd_name()
-                    qa_box["args"] = [str(root / "mcp" / "servers" / "qa-toolbox-mcp" / "server.py")]
+                    if getattr(args, "portable_mcp", False) or is_packaged:
+                        qa_box["command"] = "qa-toolbox-mcp"
+                        qa_box["args"] = []
+                    else:
+                        qa_box["command"] = sys.executable or _python_cmd_name()
+                        qa_box["args"] = [str(root / "mcp" / "servers" / "qa-toolbox-mcp" / "server.py")]
                 dest_mcp.write_text(json.dumps(mcp_data, indent=2) + "\n", encoding="utf-8")
 
     # 4. Install AGENTS.md (+ cross-tool links when --agent all)
@@ -338,11 +344,35 @@ def install(args: argparse.Namespace, qa_root: str | Path | None = None) -> int:
                 dest_hooks_json.write_text(_rewrite_installed_hooks_json(hooks_text), encoding="utf-8")
                 shutil.copy2(root / "hooks" / "qa_guard.py", dest_guard)
 
-    # 6. Synthesize grounded product QA context & custom domain skills/rules on --auto / --onboard
+    # 6. Synthesize grounded product QA context & mirror generated domain skills across requested agent dirs
     if run_onboard and not args.dry_run:
         onboard_res = onboard_repository(target_abs, write_artifacts=True, generate_missing_skills=True)
         for gen_skill in onboard_res["generated_skills"]:
+            src_gen = target_abs / ".agents" / "skills" / gen_skill
             print(f"[onboard] synthesized domain skill -> .agents/skills/{gen_skill}/SKILL.md")
+            if args.agent == "all":
+                for mirror_key in ("claude", "cursor", "copilot", "codex"):
+                    mirror_dest = target_abs / AGENT_SKILL_DIRS[mirror_key] / gen_skill
+                    rel_link = Path("..") / ".." / ".agents" / "skills" / gen_skill
+                    _copy_or_symlink(
+                        src_gen,
+                        mirror_dest,
+                        is_dir=True,
+                        symlink_target=rel_link,
+                        use_symlink=True,
+                        force=True,
+                        dry_run=False,
+                    )
+            elif args.agent != "agents":
+                mirror_dest = target_abs / AGENT_SKILL_DIRS[args.agent] / gen_skill
+                _copy_or_symlink(
+                    src_gen,
+                    mirror_dest,
+                    is_dir=True,
+                    use_symlink=args.symlink,
+                    force=True,
+                    dry_run=False,
+                )
         print(f"[onboard] wrote grounded project context -> {target_abs / '.agents' / 'qa-context.md'}")
 
     # 7. Optional Playwright native Test Agents initialization
@@ -385,6 +415,7 @@ def build_installer_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--template", action="append", help="Starter template(s) (repeatable or CSV)")
     parser.add_argument("--mcp", default="", help="MCP preset name (web-qa, api-qa, cli-first)")
+    parser.add_argument("--portable-mcp", action="store_true", help="Emit portable 'qa-toolbox-mcp' command in .mcp.json without machine-specific paths")
     parser.add_argument("--agents-md", action="store_true", help="Install AGENTS.md")
     parser.add_argument("--hooks", action="store_true", help="Install QA Guard hooks.json + qa_guard.py")
     parser.add_argument("--playwright-agents", default="", help="Run playwright init-agents for claude|vscode|codex|opencode")

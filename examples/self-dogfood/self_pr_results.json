@@ -1,0 +1,169 @@
+{
+  "schema_version": "1.0",
+  "repository": "vladkutsdev-max/qa",
+  "source_mode": "committed_diff_snapshots",
+  "validation_backend": "pydantic-v2",
+  "cases_total": 5,
+  "cases_passed": 5,
+  "total_dict_get_false_positives": 0,
+  "onboard_stacks": [
+    "python"
+  ],
+  "onboard_domains": [
+    "healthcare-pii-qa",
+    "magento-commerce-qa",
+    "booking-frontend-qa",
+    "automotive-dms-qa",
+    "insurance-platform-qa"
+  ],
+  "onboard_models_count": 1,
+  "all_passed": true,
+  "results": [
+    {
+      "id": "SELF-PR-3",
+      "pr": 3,
+      "title": "v1.1.0: JSON Schemas, SHA-256 Caching, Mutation Check, OSS Dogfooding, Devcontainer & Coverage Gate",
+      "overall_risk": "CRITICAL",
+      "files_changed": 35,
+      "blocking_count": 0,
+      "blocking_rules": [],
+      "advisory_count": 9,
+      "advisory_rules_sample": [
+        "path_ci_infra",
+        "path_ci_infra",
+        "path_api_contract",
+        "path_api_contract",
+        "path_api_contract"
+      ],
+      "dict_get_ast_false_positives": 0,
+      "sarif_results_count": 9,
+      "sarif_valid": true,
+      "tags_found": [
+        "api_contract",
+        "ci_infra",
+        "healthcare_phi_surface",
+        "healthcare_pii",
+        "path_api_contract",
+        "path_ci_infra",
+        "path_healthcare_pii"
+      ],
+      "passed": true,
+      "notes": "Touches .github/workflows/ci.yml, Dockerfile, schemas/*.schema.json, and healthcare testdata patterns; clean of blocking defects."
+    },
+    {
+      "id": "SELF-PR-4",
+      "pr": 4,
+      "title": "v1.2.0: QA Lead AI Enablement Strategy, Production LLM Evals, Real-DB E2E Workflow & Threat Model",
+      "overall_risk": "HIGH",
+      "files_changed": 30,
+      "blocking_count": 2,
+      "blocking_rules": [
+        "dom_xss_risk_ts",
+        "fixed_sleep"
+      ],
+      "advisory_count": 4,
+      "advisory_rules_sample": [
+        "path_ci_infra",
+        "path_ci_infra",
+        "path_api_contract",
+        "path_api_contract"
+      ],
+      "dict_get_ast_false_positives": 0,
+      "sarif_results_count": 6,
+      "sarif_valid": true,
+      "tags_found": [
+        "api_contract",
+        "ci_infra",
+        "dom_xss_risk_ts",
+        "fixed_sleep",
+        "path_api_contract",
+        "path_ci_infra",
+        "web_security"
+      ],
+      "passed": true,
+      "notes": "Includes intentionally vulnerable flake-healing demo fixtures (examples/flake-healing/app-server.mjs innerHTML + flaky-before.spec.ts waitForTimeout), validating real blocking detection."
+    },
+    {
+      "id": "SELF-PR-5",
+      "pr": 5,
+      "title": "v1.3.0: Staging-Scale 1,500-Row Concurrency Proof, macOS CI Transparency & Lead Defense Kit",
+      "overall_risk": "CRITICAL",
+      "files_changed": 8,
+      "blocking_count": 0,
+      "blocking_rules": [],
+      "advisory_count": 3,
+      "advisory_rules_sample": [
+        "path_ci_infra",
+        "path_ci_infra",
+        "path_payments_billing"
+      ],
+      "dict_get_ast_false_positives": 0,
+      "sarif_results_count": 3,
+      "sarif_valid": true,
+      "tags_found": [
+        "ci_infra",
+        "path_ci_infra",
+        "path_payments_billing",
+        "payments_billing"
+      ],
+      "passed": true,
+      "notes": "Updates CI/demo workflows and k6 checkout load test."
+    },
+    {
+      "id": "SELF-PR-6",
+      "pr": 6,
+      "title": "Tool-First Docs, Python AST Diff Risk, Library API, action.yml & 8-PR OSS Benchmark",
+      "overall_risk": "HIGH",
+      "files_changed": 25,
+      "blocking_count": 0,
+      "blocking_rules": [],
+      "advisory_count": 2,
+      "advisory_rules_sample": [
+        "path_ci_infra",
+        "path_api_contract"
+      ],
+      "dict_get_ast_false_positives": 0,
+      "sarif_results_count": 2,
+      "sarif_valid": true,
+      "tags_found": [
+        "api_contract",
+        "ci_infra",
+        "path_api_contract",
+        "path_ci_infra"
+      ],
+      "passed": true,
+      "notes": "Modifies CI workflow and diff_risk schema; clean AST analyzer behavior with zero dict.get() alert noise."
+    },
+    {
+      "id": "SELF-PR-7",
+      "pr": 7,
+      "title": "v1.4.0: SOTA Platform Architecture (Single-Source CLI, Polyglot AST/TS Lexer, SARIF, YAML OpenAPI, Pydantic + OTel, Universal Onboarding, MCP & 7-Skill Evals)",
+      "overall_risk": "CRITICAL",
+      "files_changed": 50,
+      "blocking_count": 0,
+      "blocking_rules": [],
+      "advisory_count": 12,
+      "advisory_rules_sample": [
+        "healthcare_phi_surface",
+        "path_ci_infra",
+        "path_ci_infra",
+        "path_ci_infra",
+        "healthcare_phi_surface"
+      ],
+      "dict_get_ast_false_positives": 0,
+      "sarif_results_count": 12,
+      "sarif_valid": true,
+      "tags_found": [
+        "api_contract",
+        "ci_infra",
+        "healthcare_phi_surface",
+        "healthcare_pii",
+        "path_api_contract",
+        "path_ci_infra",
+        "path_healthcare_pii"
+      ],
+      "passed": true,
+      "notes": "Large 57-file platform refactor. Previously produced 97 bogus api_contract_ast alerts from dict.get(); verifies noise elimination after AST route-decorator fix."
+    }
+  ]
+}

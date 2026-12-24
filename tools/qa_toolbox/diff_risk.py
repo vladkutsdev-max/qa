@@ -219,7 +219,10 @@ def _analyze_python_ast(
 
             if (
                 not is_test
-                and (cname == "Depends" or cname.endswith((".get", ".post", ".put", ".patch", ".delete", ".route", ".query")))
+                and (
+                    cname == "Depends"
+                    or cname.endswith((".add_api_route", ".add_url_rule", ".include_router"))
+                )
                 and ("api_contract_ast", line) not in seen
             ):
                 seen.add(("api_contract_ast", line))
@@ -263,16 +266,46 @@ def _analyze_python_ast(
 
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not is_test:
             for dec in node.decorator_list:
+                dec_line = max(1, line_offset + int(getattr(dec, "lineno", rel_line) or rel_line) - 1)
                 dec_name = (
                     _call_name(dec)
                     if isinstance(dec, ast.Call)
                     else (dec.id if isinstance(dec, ast.Name) else getattr(dec, "attr", ""))
                 )
+                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
+                    attr = dec.func.attr.lower()
+                    if attr in {"get", "post", "put", "patch", "delete", "route", "websocket"}:
+                        owner = dec_name.split(".", 1)[0].lower()
+                        first_is_path = bool(
+                            dec.args
+                            and isinstance(dec.args[0], ast.Constant)
+                            and isinstance(dec.args[0].value, str)
+                            and dec.args[0].value.startswith("/")
+                        )
+                        if (
+                            owner in {"app", "router", "bp", "blueprint", "api"}
+                            or owner.endswith(("_router", "_bp", "_api"))
+                            or first_is_path
+                        ) and ("api_contract_ast", dec_line) not in seen:
+                            seen.add(("api_contract_ast", dec_line))
+                            findings.append(
+                                {
+                                    "source": "ast_analyzer",
+                                    "rule": "api_contract_ast",
+                                    "file": file_path,
+                                    "line": dec_line,
+                                    "severity": "HIGH",
+                                    "enforcement": "advisory",
+                                    "confidence": "ast",
+                                    "risk_tags": ["api_contract"],
+                                    "message": f"Route decorator @{dec_name}() modified; verify auth & boundary tests.",
+                                }
+                            )
                 if (
                     any(k in dec_name.lower() for k in ("login_required", "permission", "auth", "role", "admin"))
-                    and ("auth_boundary_ast", line) not in seen
+                    and ("auth_boundary_ast", dec_line) not in seen
                 ):
-                    seen.add(("auth_boundary_ast", line))
+                    seen.add(("auth_boundary_ast", dec_line))
                     findings.append(
                         {
                             "source": "ast_analyzer",
@@ -290,13 +323,65 @@ def _analyze_python_ast(
     return findings
 
 
+_REGEX_PREFIX_TOKENS = frozenset({"", "=", "(", "[", ",", ":", "!", "?", "&", "|", "{", "}", ";", "~", "^", "+", "-", "*"})
+
+
 def _strip_js_ts_comments_and_strings(source: str) -> tuple[str, list[tuple[int, str]]]:
-    """Strip JS/TS single/multi-line comments and plain string literals while preserving newlines & template bodies."""
+    """Strip JS/TS comments, regex literals, and plain strings while preserving newlines & template bodies."""
     out_chars: list[str] = []
     templates: list[tuple[int, str]] = []
     i = 0
     n = len(source)
     line = 1
+    prev_sig = ""
+    last_word = ""
+
+    def _consume_template(start_idx: int, start_line: int) -> tuple[int, int]:
+        cur = start_idx + 1
+        cur_line = start_line
+        buf: list[str] = []
+        while cur < n:
+            c = source[cur]
+            nxt_c = source[cur + 1] if cur + 1 < n else ""
+            if c == "\\":
+                if cur + 1 < n and source[cur + 1] == "\n":
+                    out_chars.append("\n")
+                    cur_line += 1
+                cur += 2
+                continue
+            if c == "`":
+                templates.append((start_line, "".join(buf)))
+                out_chars.append("`TMPL`")
+                return cur + 1, cur_line
+            if c == "$" and nxt_c == "{":
+                buf.append("${")
+                cur += 2
+                depth = 1
+                while cur < n and depth > 0:
+                    ic = source[cur]
+                    if ic == "\n":
+                        out_chars.append("\n")
+                        cur_line += 1
+                    elif ic == "{":
+                        depth += 1
+                    elif ic == "}":
+                        depth -= 1
+                    elif ic == "`":
+                        cur, cur_line = _consume_template(cur, cur_line)
+                        buf.append("TMPL")
+                        continue
+                    buf.append(ic)
+                    cur += 1
+                continue
+            if c == "\n":
+                out_chars.append("\n")
+                cur_line += 1
+            buf.append(c)
+            cur += 1
+        templates.append((start_line, "".join(buf)))
+        out_chars.append("`TMPL`")
+        return cur, cur_line
+
     while i < n:
         ch = source[i]
         nxt = source[i + 1] if i + 1 < n else ""
@@ -327,6 +412,32 @@ def _strip_js_ts_comments_and_strings(source: str) -> tuple[str, list[tuple[int,
                 i += 1
             continue
 
+        # Regex literal /pattern/flags (avoid confusion with division '/' or comment '//')
+        if ch == "/" and nxt not in {"/", "*", "="} and (
+            prev_sig in _REGEX_PREFIX_TOKENS or last_word in {"return", "throw", "case", "in", "of", "typeof"}
+        ):
+            in_class = False
+            i += 1
+            while i < n and source[i] != "\n":
+                rc = source[i]
+                if rc == "\\":
+                    i += 2
+                    continue
+                if rc == "[":
+                    in_class = True
+                elif rc == "]":
+                    in_class = False
+                elif rc == "/" and not in_class:
+                    i += 1
+                    while i < n and source[i].isalpha():
+                        i += 1
+                    break
+                i += 1
+            out_chars.append("/REGEX/")
+            prev_sig = ")"
+            last_word = ""
+            continue
+
         # Quoted strings '...' or "..."
         if ch in {"'", '"'}:
             quote = ch
@@ -350,31 +461,24 @@ def _strip_js_ts_comments_and_strings(source: str) -> tuple[str, list[tuple[int,
                 out_chars.append(f"{quote}//XPATH_LITERAL{quote}")
             else:
                 out_chars.append(f"{quote}STR{quote}")
+            prev_sig = quote
+            last_word = ""
             continue
 
-        # Template literal `...`
+        # Template literal `...` (supports nested `${...}`)
         if ch == "`":
-            tmpl_line = line
-            buf_chars = []
-            i += 1
-            while i < n:
-                c = source[i]
-                if c == "\\":
-                    i += 2
-                    continue
-                if c == "`":
-                    i += 1
-                    break
-                if c == "\n":
-                    out_chars.append("\n")
-                    line += 1
-                buf_chars.append(c)
-                i += 1
-            templates.append((tmpl_line, "".join(buf_chars)))
-            out_chars.append("`TMPL`")
+            i, line = _consume_template(i, line)
+            prev_sig = "`"
+            last_word = ""
             continue
 
         out_chars.append(ch)
+        if ch.isalnum() or ch == "_" or ch == "$":
+            last_word += ch
+            prev_sig = ch
+        elif not ch.isspace():
+            prev_sig = ch
+            last_word = ""
         i += 1
 
     return "".join(out_chars), templates
@@ -694,7 +798,13 @@ def analyze_git_diff_risk(
         hm = _HUNK_HEADER_RE.match(line)
         if hm and current_file:
             next_line_no = int(hm.group(1))
-            active_hunk = {"start_line": next_line_no, "lines": []}
+            active_hunk = {
+                "start_line": next_line_no,
+                "lines": [],
+                "added_line_numbers": [],
+                "ctx_lines": [],
+                "ctx_line_numbers": [],
+            }
             files[current_file]["hunks"].append(active_hunk)
             continue
         if line.startswith("+") and not line.startswith("+++") and current_file:
@@ -702,12 +812,39 @@ def analyze_git_diff_risk(
             files[current_file]["added_lines"].append(content_line)
             files[current_file]["added_line_numbers"].append(next_line_no)
             if active_hunk is None:
-                active_hunk = {"start_line": next_line_no, "lines": []}
+                active_hunk = {
+                    "start_line": next_line_no,
+                    "lines": [],
+                    "added_line_numbers": [],
+                    "ctx_lines": [],
+                    "ctx_line_numbers": [],
+                }
                 files[current_file]["hunks"].append(active_hunk)
             active_hunk["lines"].append(content_line)
+            active_hunk["added_line_numbers"].append(next_line_no)
+            active_hunk["ctx_lines"].append(content_line)
+            active_hunk["ctx_line_numbers"].append(next_line_no)
             next_line_no += 1
         elif line.startswith(" ") and current_file:
+            if active_hunk is not None:
+                active_hunk["ctx_lines"].append(line[1:])
+                active_hunk["ctx_line_numbers"].append(next_line_no)
             next_line_no += 1
+
+    def _remap_hunk_items(
+        raw_items: list[dict[str, Any]],
+        line_map: list[int],
+        added_set: set[int],
+    ) -> list[dict[str, Any]]:
+        remapped: list[dict[str, Any]] = []
+        for item in raw_items:
+            rel = int(item.get("line", 1) or 1)
+            idx = max(0, min(rel - 1, len(line_map) - 1)) if line_map else 0
+            real_ln = line_map[idx] if line_map else rel
+            if added_set and real_ln not in added_set:
+                continue
+            remapped.append({**item, "line": real_ln})
+        return remapped
 
     high_risk_areas: list[dict[str, Any]] = []
     test_files_changed: list[str] = []
@@ -716,7 +853,6 @@ def analyze_git_diff_risk(
     secret_alerts: list[dict[str, Any]] = []
     blocking_findings: list[dict[str, Any]] = []
     advisory_findings: list[dict[str, Any]] = []
-    doc_only_files: set[str] = set()
 
     severity_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
     overall_severity = "LOW"
@@ -726,7 +862,6 @@ def analyze_git_diff_risk(
         is_test = is_test_file(fpath)
         is_doc_ext = fpath.lower().endswith((".md", ".rst", ".txt"))
 
-        # Full-file docstring context check when local repo is available on disk
         is_doc_only_change = is_doc_ext
         if not is_test and not is_doc_ext and fpath.endswith(".py") and repo_dir is not None:
             candidate = repo_dir / fpath
@@ -735,7 +870,6 @@ def analyze_git_diff_risk(
                     full_src = candidate.read_text(encoding="utf-8")
                     if _python_changed_lines_only_docstrings(full_src, set(info["added_line_numbers"])):
                         is_doc_only_change = True
-                        doc_only_files.add(fpath)
                 except OSError:
                     pass
 
@@ -748,21 +882,57 @@ def analyze_git_diff_risk(
         file_severity = "LOW"
         file_confidence = "heuristic"
 
-        hunks = info["hunks"] or [{"start_line": 1, "lines": info["added_lines"]}]
+        hunks = info["hunks"] or [
+            {
+                "start_line": 1,
+                "lines": info["added_lines"],
+                "added_line_numbers": info["added_line_numbers"] or list(range(1, len(info["added_lines"]) + 1)),
+                "ctx_lines": info["added_lines"],
+                "ctx_line_numbers": info["added_line_numbers"] or list(range(1, len(info["added_lines"]) + 1)),
+            }
+        ]
         added_block = "\n".join(info["added_lines"])
+        all_added_line_set = set(info["added_line_numbers"])
 
         ast_findings: list[dict[str, Any]] = []
         if fpath.endswith(".py") and not is_doc_only_change:
-            # Parse per hunk first so an isolated syntax fragment does not abort AST on sibling hunks
             for hk in hunks:
-                hk_text = "\n".join(hk["lines"])
-                ast_findings.extend(_analyze_python_ast(hk_text, fpath, is_test=is_test, line_offset=hk["start_line"]))
+                hk_added_set = set(hk["added_line_numbers"])
+                ctx_text = "\n".join(hk["ctx_lines"])
+                ctx_items = _remap_hunk_items(
+                    _analyze_python_ast(ctx_text, fpath, is_test=is_test, line_offset=1),
+                    hk["ctx_line_numbers"],
+                    hk_added_set,
+                )
+                if ctx_items:
+                    ast_findings.extend(ctx_items)
+                elif hk["lines"]:
+                    add_items = _remap_hunk_items(
+                        _analyze_python_ast("\n".join(hk["lines"]), fpath, is_test=is_test, line_offset=1),
+                        hk["added_line_numbers"],
+                        hk_added_set,
+                    )
+                    ast_findings.extend(add_items)
             if not ast_findings and added_block and len(hunks) > 1:
-                ast_findings.extend(_analyze_python_ast(added_block, fpath, is_test=is_test, line_offset=hunks[0]["start_line"]))
+                ast_findings.extend(
+                    _remap_hunk_items(
+                        _analyze_python_ast(added_block, fpath, is_test=is_test, line_offset=1),
+                        info["added_line_numbers"],
+                        all_added_line_set,
+                    )
+                )
         elif fpath.endswith(_JS_TS_SUFFIXES):
             for hk in hunks:
-                hk_text = "\n".join(hk["lines"])
-                ast_findings.extend(_analyze_js_ts_source(hk_text, fpath, is_test=is_test, line_offset=hk["start_line"]))
+                hk_added_set = set(hk["added_line_numbers"])
+                ctx_text = "\n".join(hk["ctx_lines"] or hk["lines"])
+                line_map = hk["ctx_line_numbers"] if hk["ctx_lines"] else hk["added_line_numbers"]
+                ast_findings.extend(
+                    _remap_hunk_items(
+                        _analyze_js_ts_source(ctx_text, fpath, is_test=is_test, line_offset=1),
+                        line_map,
+                        hk_added_set,
+                    )
+                )
 
         if not is_test and not is_doc_only_change:
             for tag, sev, regex in _RISK_RULES:
@@ -796,7 +966,6 @@ def analyze_git_diff_risk(
                 if severity_rank[item["severity"]] > severity_rank[file_severity]:
                     file_severity = item["severity"]
 
-            # Custom community plugin rules
             for prule in plugin_rules:
                 matched_line: int | None = None
                 if prule["scope"] == "path" and prule["pattern"].search(fpath):
@@ -856,10 +1025,17 @@ def analyze_git_diff_risk(
         if is_test and added_block:
             found_aps: list[dict[str, Any]] = []
             for hk in hunks:
-                hk_aps = scan_test_antipatterns("\n".join(hk["lines"]), file_path=fpath)
-                for ap in hk_aps:
-                    ap["line"] = hk["start_line"] + int(ap["line"]) - 1
-                    found_aps.append(ap)
+                hk_added_set = set(hk["added_line_numbers"])
+                ctx_src = "\n".join(hk["ctx_lines"] or hk["lines"])
+                ctx_map = hk["ctx_line_numbers"] if hk["ctx_lines"] else hk["added_line_numbers"]
+                aps = _remap_hunk_items(scan_test_antipatterns(ctx_src, file_path=fpath), ctx_map, hk_added_set)
+                if not aps and hk["lines"] and hk["ctx_lines"] != hk["lines"]:
+                    aps = _remap_hunk_items(
+                        scan_test_antipatterns("\n".join(hk["lines"]), file_path=fpath),
+                        hk["added_line_numbers"],
+                        hk_added_set,
+                    )
+                found_aps.extend(aps)
             antipatterns.extend(found_aps)
             for ap in found_aps:
                 is_blk = ap["rule"] in _BLOCKING_ANTIPATTERNS

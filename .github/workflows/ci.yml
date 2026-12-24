@@ -141,8 +141,13 @@ jobs:
             test -s "$WORK_DIR/out.sarif"
             test -f "$WORK_DIR/.agents/qa-context.md"
             test -f "$WORK_DIR/installed_app/.agents/hooks.json"
+            test -f "$WORK_DIR/installed_app/.mcp.json"
+            grep -q '"qa-toolbox-mcp"' "$WORK_DIR/installed_app/.mcp.json"
           )
-          rm -rf "$VENV_DIR" "$WORK_DIR"
+          rm -rf "$WORK_DIR" "$VENV_DIR"
+
+      - name: Run deterministic self-PR dogfood benchmark (PRs #3-#7)
+        run: python examples/self-dogfood/run_self_pr_benchmark.py
 
       - uses: actions/setup-node@v4
         with:
@@ -165,6 +170,47 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+
+  self-pr-dogfood:
+    name: self-pr-dogfood
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Dogfood root QA Action on this PR
+        id: qa-action
+        uses: ./
+        with:
+          base-ref: origin/${{ github.base_ref }}
+          openapi-base: examples/e2e-workflow/base_openapi.json
+          openapi-pr: examples/e2e-workflow/pr_openapi.json
+          emit-sarif: "true"
+          fail-on-blocking: "true"
+
+      - name: Verify Action outputs, SARIF 2.1.0, and Markdown summary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          sarif_path = Path("${{ steps.qa-action.outputs.sarif-path }}")
+          md_path = Path("${{ steps.qa-action.outputs.markdown-path }}")
+          assert sarif_path.is_file(), f"Missing SARIF file: {sarif_path}"
+          assert md_path.is_file() and md_path.read_text(encoding="utf-8").strip(), f"Missing Markdown summary: {md_path}"
+          doc = json.loads(sarif_path.read_text(encoding="utf-8"))
+          assert doc.get("version") == "2.1.0", f"Unexpected SARIF version: {doc.get('version')}"
+          assert "runs" in doc and len(doc["runs"]) == 1
+          print(
+              "Self-PR Action gate verified:",
+              f"risk=${{ steps.qa-action.outputs.overall-risk }}",
+              f"blocking=${{ steps.qa-action.outputs.blocking-count }}",
+              f"advisory=${{ steps.qa-action.outputs.advisory-count }}",
+              f"sarif_results={len(doc['runs'][0].get('results', []))}",
+          )
+          PY
 
   verify:
     name: verify

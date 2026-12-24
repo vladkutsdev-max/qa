@@ -21,7 +21,7 @@ pipx install "git+https://github.com/vladkutsdev-max/qa.git"
 # Optional extras: .[full] installs pydantic, opentelemetry-api, and pyyaml
 
 qa-diff-risk --repo . --base origin/main --fail-on-blocking --sarif-out qa.sarif.json
-qa-contract-diff --base openapi-base.yaml --pr openapi-pr.yaml --generate-vectors --fail-on-breaking
+qa-contract-diff --base openapi-base.yaml --pr openapi-pr.yaml --generate-vectors --execute-url http://localhost:8000 --fail-on-breaking
 har-sanitizer --in capture.har --out capture.sanitized.har --inspect
 report-summary --input junit.xml --har capture.sanitized.har --markdown --fail-on-error
 qa-flake-tracker --report junit.xml --db .qa-history.db --quarantine-check --json
@@ -37,12 +37,12 @@ sarif = diff_risk_to_sarif(risk)
 ctx = onboard_repository("/path/to/product-repo", write_artifacts=True, generate_missing_skills=True)
 ```
 
-Or drop [`action.yml`](action.yml) into `.github/workflows/`: `uses: vladkutsdev-max/qa@v1` (exports Markdown PR summary + `sarif-path` for GitHub Code Scanning).
+Or drop [`action.yml`](action.yml) into `.github/workflows/`: `uses: vladkutsdev-max/qa@v1` (exports Markdown PR summary + `sarif-path` for GitHub Code Scanning; dogfooded directly on PRs in [`ci.yml`](.github/workflows/ci.yml)).
 
 ### Path B: Playwright Starter or Full Multi-Agent Onboarding
 
 ```bash
-# Minimal standalone Playwright + @axe-core/playwright starter
+# Minimal standalone Playwright + @axe-core/playwright + W3C traceparent starter
 cp -r templates/playwright-ts /path/to/your-app-e2e && cd /path/to/your-app-e2e && npm ci && npx tsc --noEmit
 
 # Or install skills, guard hooks, MCP config, grounded .agents/qa-context.md, and domain skills into any repo
@@ -54,10 +54,10 @@ python3 bin/install.py --auto --agent all --target /path/to/your-repo
 
 ## Architecture & Honest Boundaries
 
-- **Polyglot static engine + known partial-hunk limits:** `diff_risk.py` runs per-hunk Python AST checks, a comment/string-aware JS/TS lexical scanner (multi-line `waitForTimeout`, `innerHTML` XSS, SQL `${...}` templates, `eval()`, routes), plus custom `.agents/qa-rules/*.json` / Python `entry_points` plugins (`plugins.py`). When `repo_path` is passed on disk, full-file AST checks suppress pure docstring-only `.py` edits; partial offline diffs without disk access preserve baseline blind spots (recorded in the 8-PR OSS benchmark).
+- **Polyglot static engine + known partial-hunk limits:** `diff_risk.py` runs per-hunk Python AST checks (route decorators + `Depends()`, SQLi, `shell=True`, sleeps, float billing), a comment/string/regex/nested-template-aware JS/TS lexical scanner (`waitForTimeout`, `innerHTML`, `eval`, SQL `${...}`, routes), plus custom `.agents/qa-rules/*.json` / Python `entry_points` plugins (`plugins.py`). When `repo_path` is passed on disk, full-file AST checks suppress pure docstring-only `.py` edits; partial offline diffs without disk access preserve baseline blind spots (recorded in the 8-PR OSS benchmark).
 - **Guardrails are not full sandboxing:** `qa_guard.py` stops common accidents (`.env`/raw `.har` staging, force-push flags, prompt injections), while determined bypasses require ephemeral containers ([`Dockerfile`](Dockerfile)) and read-only DB credentials ([`SECURITY.md`](SECURITY.md)).
-- **Protocol-complete MCP server ([`server.py`](mcp/servers/qa-toolbox-mcp/server.py)):** Supports dual `Content-Length` + newline-delimited JSON-RPC framing, strict `inputSchema` validation (`-32602`), `10` tools (including `onboard_repository`), `resources/list` (`qa://skills/*`, `qa://schemas/*`), and `prompts/list`.
-- **Automated CI covers Linux & Windows:** `verify (ubuntu-latest)` and `verify (windows-latest)` plus external wheel packaging tests run on every push/PR; `verify-macos` runs on manual `workflow_dispatch` ([`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#6-why-automated-ci-gates-linux--windows-while-verify-macos-is-manual)).
+- **Protocol-complete MCP server ([`server.py`](mcp/servers/qa-toolbox-mcp/server.py)):** Supports dual `Content-Length` + newline-delimited JSON-RPC framing, strict `inputSchema` validation (`-32602`), runtime `validate_contract()` checks + `qa_span` telemetry (`QA_OTEL_LOG`), `10` tools (including `onboard_repository`), `resources/list` (`qa://skills/*`, `qa://schemas/*`), and `prompts/list`.
+- **Automated CI covers Linux & Windows:** `verify (ubuntu-latest)`, `verify (windows-latest)`, `self-pr-dogfood` (`action.yml` on PRs), and external wheel packaging tests run automatically; `verify-macos` runs on manual `workflow_dispatch` ([`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#6-why-verify-macos-is-non-blocking-in-github-actions-ci)).
 - **Org docs are reference frameworks, not customer case studies:** Strategy/ROI docs in `docs/` are proposed models clearly separated from measured benchmarks below.
 
 ---
@@ -66,6 +66,7 @@ python3 bin/install.py --auto --agent all --target /path/to/your-repo
 
 | Suite / Tool | Measured Scope | Reproduce / Output |
 | :--- | :--- | :--- |
+| [**Self-PR Dogfood Benchmark (PRs #3–#7)**](examples/self-dogfood/SELF_PR_AUDIT.md) | `5/5` repo PR snapshots + `--live-gh` parity: **0 `dict.get()` false positives** (-84.5% advisory noise across PRs #2–#7), valid SARIF 2.1.0, live `action.yml` gate on PRs | `python3 examples/self-dogfood/run_self_pr_benchmark.py` |
 | [**8-PR Open-Source Benchmark**](examples/external-dogfood/BENCHMARK_REPORT.md) | Independent `qa-diff-risk` test across 8 real PRs (`httpx`, `flask`, `pytest`, `fastapi`): **75.0% Precision, 75.0% Recall, 25.0% Clean FPR** (1 documented FP + 1 FN) | `python3 examples/external-dogfood/run_oss_benchmark.py` |
 | [**End-to-End Checkout Workflow**](examples/e2e-workflow/README.md) | Live Python HTTP + direct SQLite `orders.db` CRUD, `401`/`400`/`403` IDOR tests, `1,500`-row synthetic seeding + `16`-worker concurrency check | `python3 examples/e2e-workflow/run_workflow.py` ([`LOAD_TEST_REPORT.md`](examples/e2e-workflow/perf/LOAD_TEST_REPORT.md)) |
 | [**SauceDemo Playwright + a11y**](examples/saucedemo-playwright/README.md) | `18` Playwright TypeScript + `@axe-core/playwright` specs, Page Objects, `5` verified bug reports (`BUG-01`–`BUG-05`), live HTML report | `cd examples/saucedemo-playwright && npm test` ([GitHub Pages](https://vladkutsdev-max.github.io/qa/)) |
